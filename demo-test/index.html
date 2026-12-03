@@ -618,6 +618,15 @@
   #word-display .dk-sp { display: inline-block; padding: 0 1px; border-radius: 2px; color: var(--parchment); }
   #word-display .dk-sp.g { color: var(--gold2); box-shadow: inset 0 0 0 1.5px var(--gold), 0 0 6px var(--glow); text-shadow: 0 0 6px var(--glow); }
   #word-display .dk-sp.b { box-shadow: inset 0 0 0 1.5px #4a9eff, 0 0 6px rgba(74,158,255,0.6); color: #cfe6ff; }
+  /* v86 (devnotes3 12/3 new feature 1, look J0): a letter known to be in the word, typed into a spot where it was already
+     guessed and isn't, drops its box and gets a small blue X badge above it. Spell window only; per round. */
+  #word-display .dk-sp { position: relative; }
+  #word-display .dk-sp.t { box-shadow: none; }
+  #word-display .dk-sp.t::after { content: ''; position: absolute; pointer-events: none; left: calc(50% - 0.1em); transform: translateX(-50%); top: -4px;
+    width: 7.2px; height: 7.2px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(74,158,255,0.8);
+    background:
+      linear-gradient(to top right, transparent calc(50% - 0.75px), #4a9eff calc(50% - 0.75px), #4a9eff calc(50% + 0.75px), transparent calc(50% + 0.75px)),
+      linear-gradient(to bottom right, transparent calc(50% - 0.75px), #4a9eff calc(50% - 0.75px), #4a9eff calc(50% + 0.75px), transparent calc(50% + 0.75px)); }
   #word-display .dk-sp.tut { color: #e6dcff; box-shadow: inset 0 0 0 1.5px #b090e0, 0 0 6px rgba(176,144,224,0.7); text-shadow: none; } /* Decode_10 tutorial: Hexeh's typed word */
   #flavor-flash .dk-pick .dk-blank:disabled { opacity: 0.3; cursor: default; animation: none; } /* Decode_10 tutorial: Show One picker limited to one slot */
 
@@ -806,6 +815,19 @@
 
   .score-flash { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); font-family: 'Cinzel', serif; font-size: 2rem; font-weight: 700; color: var(--gold2); text-align: center; text-shadow: 0 0 12px var(--glow), 0 2px 6px rgba(0,0,0,0.9); background: rgba(10,8,6,0.88); padding: 10px 24px; border-radius: 8px; border: 1px solid rgba(201,168,76,0.35); box-shadow: 0 6px 24px rgba(0,0,0,0.6); pointer-events: none; animation: score-float 1.2s ease-out forwards; z-index: 50; }
   .score-flash.long-flash { animation: score-float-long 3s ease-out forwards; }
+  /* v86 (devnotes3 12/3 tweak 6): common-quick awards (overkill/quickstrike, the incantation pop) grow in place for their
+     whole run, linear, no border and no drift. The medals sit on a screen dim matching the flavor-flash black. */
+  .score-flash.grow { animation: award-grow var(--d) linear forwards; border: none; box-shadow: none; background: none; z-index: 52; }
+  .score-flash.grow.boxed { background: rgba(0,0,0,0.55); }
+  .score-flash.grow.still { animation-name: award-still; }   /* reduced motion: appear and fade, no grow */
+  @keyframes award-grow { 0% { opacity:0; transform: translate(-50%,-50%) scale(var(--s0)); } 10% { opacity:1; transform: translate(-50%,-50%) scale(var(--s10)); }
+    85% { opacity:1; transform: translate(-50%,-50%) scale(var(--s85)); } 100% { opacity:0; transform: translate(-50%,-50%) scale(var(--s100)); } }
+  @keyframes award-still { 0% { opacity:0; } 10%, 85% { opacity:1; } 100% { opacity:0; } }
+  .award-dim { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 51; pointer-events: none; animation: award-dim var(--d) linear forwards; }
+  @keyframes award-dim { 0% { opacity:0; } 10%, 85% { opacity:1; } 100% { opacity:0; } }
+  #award-block { position: fixed; inset: 0; z-index: 89; display: none; }   /* input hold while the award track plays */
+  /* v86 tweak 4: the slain creature greys out while the death lingers */
+  .monster-image-col.enc-dead, .boss-image-col.enc-dead { opacity: 0.25; filter: grayscale(1) brightness(0.6); transition: opacity 600ms ease, filter 600ms ease; }
   @keyframes score-float-long { 0% { opacity:1; transform:translate(-50%,-50%) translateY(0); } 70% { opacity:1; transform:translate(-50%,-50%) translateY(-8px); } 100% { opacity:0; transform:translate(-50%,-50%) translateY(-16px); } }
   @keyframes score-float { 0% { opacity:1; transform: translate(-50%,-50%) scale(1.2); } 100% { opacity:0; transform: translate(-50%,-100%) scale(0.8); } }
   #flavor-flash { position: fixed; top:0; left:0; right:0; height:100vh; height:100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; z-index: 90; pointer-events: none; background: rgba(0,0,0,0.55); opacity: 0; transition: opacity 0.6s ease; }
@@ -1465,6 +1487,7 @@ function _timerEls() {
 }
 function _startTimerInterval() {
   _timerInterval = setInterval(() => {
+    if (_awardBusy()) return;   // v86: the clock holds while the award track plays (input is held too)
     _timerSecondsLeft--;
     if (_timerSecondsLeft <= 0) {
       _timerSecondsLeft = 0;
@@ -1557,7 +1580,7 @@ async function _onTimerExpired() {
       }
     }
     if ((state.incantations || 0) > 0 && !_tutorialActive) {
-      addLog(`Time's up! Hexeh's Incantation takes over — 10 seconds to strike.`, 'hexeh');
+      addLog(_incLog() + `Time's up! Hexeh's Incantation takes over — 10 seconds to strike.`, 'hexeh');
       await useIncantation();
       _startIncantationGrace(enc);
       return;
@@ -1600,7 +1623,7 @@ async function _onTimerExpired() {
       const hpLost = Math.max(1, minLen - w.length);
       // INVARIANT: a lethal below-min expiry while holding an incantation fires it instead of killing.
       if ((state.incantations || 0) > 0 && !_tutorialActive && (state.hp - hpLost) <= 0) {
-        addLog(`Time's up! ${w.toUpperCase()} would have been the end — Hexeh's Incantation intervenes.`, 'hexeh');
+        addLog(_incLog() + `Time's up! ${w.toUpperCase()} would have been the end — Hexeh's Incantation intervenes.`, 'hexeh');
         stopCombatTimer();
         _swarmChargeReset();
         state.selected = [];
@@ -1623,7 +1646,7 @@ async function _onTimerExpired() {
   }
   // Nothing charged — incantation rescue if held, else the standard time-up penalty.
   if ((state.incantations || 0) > 0 && !_tutorialActive) {
-    addLog(`Time's up! Hexeh's Incantation takes over — 10 seconds to strike.`, 'hexeh');
+    addLog(_incLog() + `Time's up! Hexeh's Incantation takes over — 10 seconds to strike.`, 'hexeh');
     await useIncantation();
     _startIncantationGrace(enc);
     return;
@@ -2057,7 +2080,7 @@ function buildDetailedStats() {
   h += _statRow('Word strikes against creatures', dkT ? dkT.strikes : pAll.n);
   if (dkT) {
     h += _statRow('Rounds played', dkT.rounds);
-    h += _statRow('Rounds won / Rounds failed', `${dkT.solves + dkT.letterKills} / ${dkT.failedRounds}`);
+    h += _statRow('Rounds won / Rounds failed', `${dkT.solves + dkT.letterKills - (dkT.wonSolves || 0)} / ${dkT.failedRounds}`);
   }
   h += _statRow('Damage caused', st.damageDealt);
   h += _statRow('Damage received', st.damageTaken);
@@ -2769,6 +2792,7 @@ function handleModeSelect(mode) {
 
 // ===================== HEXEH DIALOGUE =====================
 async function hexehSay(line, flashDuration=null, italic=false, okButton=true) {
+  await _awardsDone();   // v86: Hexeh speaks after the award track
   const chars = line.replace(/<[^>]+>/g, '').replace(/^["'*]|["'*]$/g, '').length;
   if (flashDuration === null) {
     flashDuration = chars < 50 ? 3000 : chars < 100 ? 4000 : 6000;
@@ -4679,8 +4703,8 @@ async function moveToCell(idx) {
     // Chance of finding Hexeh's Incantation scales with depth: 10% at depth 1 up to 70% at depth 7
     if (!_tutorialActive && Math.random() < state.depth * 0.10) {
       state.incantations = (state.incantations || 0) + 1;
-      addLog('A scroll of Hexeh\'s Incantation glows in the corner.', 'hexeh');
-      showFlash('✨ Incantation!');
+      addLog(_incLog() + 'A scroll of Hexeh\'s Incantation glows in the corner.', 'hexeh');
+      _growFlash(`<span class="cf-row"><span class="cf-item">${_uiIcon('incant', 34)}<span class="cf-xp">Incantation!</span></span></span>`, AWARD_MEDAL_MS, 'boxed');   // v86: incant.svg, grows in place
     }
     renderAll();
     updateAudioForState();
@@ -4813,15 +4837,18 @@ async function checkFloorClear() {
   gainGold(200);
   gainXp(200);
   addLog('Floor Cleared! Every room explored. +200 gold, +200 XP', 'loot');
-  // Flavor flash overlay
-  const flashEl = document.getElementById('flavor-flash');
-  document.getElementById('flavor-flash-text').innerHTML = _uiIcon('floorClear', '1.4em') + ' Floor Cleared!<br>+200 Gold  ·  +200 XP';
-  flashEl.classList.add('visible');
-  await new Promise(r => setTimeout(r, 2000));
-  flashEl.classList.add('fading');
-  await new Promise(r => setTimeout(r, 600));
-  flashEl.classList.remove('visible','fading');
-  renderAll();
+  // Flavor flash overlay — v86: on the award track, after any medal / loot / tile-use flash
+  return _awardQueue(async () => {
+    const flashEl = document.getElementById('flavor-flash');
+    document.getElementById('flavor-flash-text').innerHTML = _uiIcon('floorClear', '1.4em') + ' Floor Cleared!<br>+200 Gold  ·  +200 XP';
+    flashEl.classList.remove('fading');
+    flashEl.classList.add('visible');
+    await new Promise(r => setTimeout(r, 2000));
+    flashEl.classList.add('fading');
+    await new Promise(r => setTimeout(r, 600));
+    flashEl.classList.remove('visible','fading');
+    renderAll();
+  });
 }
 
 async function checkTrapped() {
@@ -4988,7 +5015,7 @@ function buildGuaranteedHand(minLen, count, exclude) {
 
 // ===================== HEXEH EASTER EGG =====================
 function showHexehEggFlash(rewardLine = '+500 XP · +250 gold') {
-  return new Promise(resolve => {
+  return _awardQueue(() => new Promise(resolve => {   // v86: award track
     const flashEl = document.getElementById('flavor-flash');
     const textEl  = document.getElementById('flavor-flash-text');
     const _hexehLine = 'Hexeh&rsquo;s voice emerges: &ldquo;Looks like I was right to take a chance on you. Expertly played.&rdquo;';
@@ -5005,7 +5032,7 @@ function showHexehEggFlash(rewardLine = '+500 XP · +250 gold') {
       flashEl.classList.add('fading');
       setTimeout(() => { flashEl.classList.remove('visible','fading'); textEl.style.fontFamily = ''; resolve(); }, 600);
     }, 6000);
-  });
+  }));
 }
 
 async function triggerHexehEasterEgg(enc, selectedIndices, btn) {
@@ -5027,11 +5054,14 @@ async function triggerHexehEasterEgg(enc, selectedIndices, btn) {
     addLog(`Hexeh's prize: +${bonusXp} XP · +${bonusGold} gold`, 'hexeh');
     // BUG 1 fix: finish Hexeh's "voice emerges" takeover on the treasure room BEFORE the map switch
     // cuts it off (was fired un-awaited), then the letter-use achievement if the word qualified.
-    await showHexehEggFlash();
+    _flavorAward('loot', 'Treasure Looted!', `+${stdXp} XP · +${enc.data.baseGold} gold`);   // v86: loot, then Hexeh, then tile use
+    showHexehEggFlash();
     await _maybeLetterUseAchievement(['hexeh'], state.letters.length);
+    replaceUsedTiles(selectedIndices);
+    renderWordBuilder();
+    await _lootHold();
     state.currentEncounter = null;
     wordCache.clear();
-    replaceUsedTiles(selectedIndices);
     autoSwitchToMap();
     await checkFloorClear();
     return;
@@ -5042,10 +5072,13 @@ async function triggerHexehEasterEgg(enc, selectedIndices, btn) {
     // BUG 1 fix: Hexeh's takeover plays on the exit room BEFORE descending (was fired after the fade,
     // landing on the next floor), then the letter-use achievement if the word qualified.
     const _luHexExitRack = state.letters.length;
-    await showHexehEggFlash();
+    _flavorAward(null, 'Level Completed!', `+${stdXp} XP`);   // v86: level complete, then Hexeh, then tile use
+    showHexehEggFlash();
     await _maybeLetterUseAchievement(['hexeh'], _luHexExitRack);
+    await _lootHold();
     switchTab('map');
     await revealDungeon();
+    await _awardsDone();
     await irisDepth(() => { // NF1: depth iris (was fadeToBlack + boxed Depth flash)
       snapshotDepthRooms(); // capture the floor's room counts before the grid is rebuilt
       _flushGapWords('depth');
@@ -5104,26 +5137,25 @@ async function triggerHexehEasterEgg(enc, selectedIndices, btn) {
       addLog(_hexPrize, 'hexeh');
       state.currentEncounter = null;
       replaceUsedTiles(selectedIndices);
+      renderWordBuilder();
       if (state.depth >= MAX_DEPTH) {
-        await _eggFlashPromise;
-        await new Promise(r => setTimeout(r, 520));
+        await _deathLinger();   // v86: Hexeh's flash plays on the award track; endGame waits for it
         switchTab('map');
         await revealDungeon();
-        if (state.depth === 3) await _dropDemoBonusTile(); // DEMO: tease tile before the finale
+        await _awardsDone(); if (state.depth === 3) await _dropDemoBonusTile();   // v86: after the award track // DEMO: tease tile before the finale
         await showDemoVictoryScene();                       // DEMO: thanks-for-playing splash
         await endGame(true, false, bossName);
       } else {
-        // BUG 1 fix: finish Hexeh's "voice emerges" line on the boss portrait BEFORE the map transition.
-        await _eggFlashPromise;
-        await new Promise(r => setTimeout(r, 520));
+        await _deathLinger();   // v86: Hexeh's flash plays on the award track over the map
         switchTab('map');
         await revealDungeon();
+        await _awardsDone();
         state._pendingDescentCell = state.playerPos;
         state._pendingDescentBossName = bossName;
         // Depth 3 & 4 bonus tile — was missing from the easter-egg path (v72 bugfix). The egg flash
         // already finished above, so the shared #flavor-flash is free for the drop.
         if (state.depth === 3 || state.depth === 4) {
-          if (state.depth === 3) await _dropDemoBonusTile(); // DEMO: intermediate-boss branch is dead (MAX_DEPTH 3); kept resolvable
+          await _awardsDone(); if (state.depth === 3) await _dropDemoBonusTile();   // v86: after the award track // DEMO: intermediate-boss branch is dead (MAX_DEPTH 3); kept resolvable
         }
         const depthLabels = {3:'third',4:'fourth',5:'fifth',6:'sixth'};
         const depthWord = depthLabels[state.depth] || `depth ${state.depth}`;
@@ -5140,11 +5172,11 @@ async function triggerHexehEasterEgg(enc, selectedIndices, btn) {
       stopCombatTimer();
       // BUG 1 fix: let Hexeh's "voice emerges" line finish on the monster portrait BEFORE the
       // kill→map transition cuts it off (the final-boss path already awaits this flash).
-      await _eggFlashPromise;
-      await new Promise(r => setTimeout(r, 520));
+      replaceUsedTiles(selectedIndices);   // v86: tiles cycle now; Hexeh's flash rides the award track over the iris
+      renderWordBuilder();
+      await _deathLinger();
       state.currentEncounter = null;
       wordCache.clear();
-      replaceUsedTiles(selectedIndices);
       autoSwitchToMap();
       renderAll();
       updateAudioForState();
@@ -5421,7 +5453,7 @@ async function swarmStrike() {
     const HEXEH_BONUS_XP = 500, HEXEH_BONUS_GOLD = 250;
     gainGold(HEXEH_BONUS_GOLD);
     gainXp(HEXEH_BONUS_XP);
-    _eggFlashPromise = showHexehEggFlash(); // default subline "+500 XP · +250 gold" (parity with Array)
+    // v86: Hexeh's flash is queued after the volley's medal (below), on the award track
     _hexPrizeLine = `Hexeh's prize: +${HEXEH_BONUS_XP} XP · +${HEXEH_BONUS_GOLD} gold`;
   }
   // PERCENT-NATIVE health: damage shown === damage applied, remaining === (prev − dealt), no nested
@@ -5455,6 +5487,7 @@ async function swarmStrike() {
     // D3/T1: medal flash on the kill — overkill2 only when a word ≥minLen+2 landed the kill, else overkill1
     // (minLen+1 anchor, or a minLen-word volley that overkilled on extra letters). Spell result fired on charge.
     { const _cf = []; if (overkillXp > 0) _cf.push({ icon: (anchorLen >= minLen + 2) ? 'overkill2' : 'overkill1', text: `Overkill +${overkillXp} XP` }); if (timerBonus > 0) _cf.push({ icon: 'quickstrike', text: `Quickstrike +${timerBonus} XP` }); if (_cf.length) _showCommitFlash(_cf); }
+    if (hasHexeh) showHexehEggFlash();   // v86: medal first, then Hexeh (default subline, parity with Array)
     triggerHitAnimation(true);
     stopCombatTimer();
     _swarmChargeReset();
@@ -5464,17 +5497,17 @@ async function swarmStrike() {
       const bossName = enc.data.name;
       addLog(`${_logTimeUp()}${bossName} slain by [${words}]! +${killGold} gold, +${killXpAwarded} XP${_logBonuses(timerBonus, overkillXp, (anchorLen >= minLen + 2) ? 'overkill2' : 'overkill1')}`, 'loot');
       if (_hexPrizeLine) addLog(_hexPrizeLine, 'hexeh');
-      if (_eggFlashPromise) await _eggFlashPromise; // BUG 1: finish Hexeh's line on the boss portrait first
-      await _maybeLetterUseAchievement(_luWords, _luRack); // NF2: after HEXEH, before the kill transition
-      await new Promise(r => setTimeout(r, 520));
+      await _maybeLetterUseAchievement(_luWords, _luRack); // NF2: after HEXEH (v86: both on the award track)
+      _swarmRefresh(usedIdx);   // v86: tiles cycle now; the creature lingers
+      renderWordBuilder();
+      await _deathLinger();
       state.currentEncounter = null;
       wordCache.clear();
-      _swarmRefresh(usedIdx);
       renderAll();
       if (state.depth >= MAX_DEPTH) {
         switchTab('map');
         await revealDungeon();
-        if (state.depth === 3) await _dropDemoBonusTile(); // DEMO: tease tile before the finale
+        await _awardsDone(); if (state.depth === 3) await _dropDemoBonusTile();   // v86: after the award track // DEMO: tease tile before the finale
         await showDemoVictoryScene();                       // DEMO: thanks-for-playing splash
         await endGame(true, false, bossName);
       } else {
@@ -5483,7 +5516,7 @@ async function swarmStrike() {
         await revealDungeon();
         state._pendingDescentCell = bossEntryCell;
         state._pendingDescentBossName = bossName;
-        if (state.depth === 3) await _dropDemoBonusTile(); // DEMO: intermediate-boss branch is dead (MAX_DEPTH 3); kept resolvable
+        await _awardsDone(); if (state.depth === 3) await _dropDemoBonusTile();   // v86: after the award track // DEMO: intermediate-boss branch is dead (MAX_DEPTH 3); kept resolvable
         const depthLabels = {3:'third',4:'fourth',5:'fifth',6:'sixth'};
         const depthWord = depthLabels[state.depth] || `depth ${state.depth}`;
         document.getElementById('early-exit-title').textContent = `${bossName} Defeated!`;
@@ -5499,12 +5532,12 @@ async function swarmStrike() {
     // Regular monster kill completion
     addLog(`${_logTimeUp()}${enc.data.name} slain by [${words}]! +${killGold} gold, +${killXpAwarded} XP${_logBonuses(timerBonus, overkillXp, (anchorLen >= minLen + 2) ? 'overkill2' : 'overkill1')}`, 'loot');
     if (_hexPrizeLine) addLog(_hexPrizeLine, 'hexeh');
-    if (_eggFlashPromise) await _eggFlashPromise; // BUG 1: finish Hexeh's line on the monster portrait first
-    await _maybeLetterUseAchievement(_luWords, _luRack); // NF2: after HEXEH, before the kill transition
-    await new Promise(r => setTimeout(r, 520));
+    await _maybeLetterUseAchievement(_luWords, _luRack); // NF2: after HEXEH (v86: both on the award track)
+    _swarmRefresh(usedIdx);   // v86: tiles cycle now; the creature lingers
+    renderWordBuilder();
+    await _deathLinger();
     state.currentEncounter = null;
     wordCache.clear();
-    _swarmRefresh(usedIdx);
     autoSwitchToMap();
     renderAll();
     updateAudioForState();
@@ -5520,7 +5553,7 @@ async function swarmStrike() {
   // incantation instead (no HP lost, a word arranged, purple grace opens) — a bad rack can't be ridden
   // to death. Incantation-first: a banked potion is deliberately NOT spent ahead of it (matches Array).
   if (belowMin && (state.incantations || 0) > 0 && !_tutorialActive && (state.hp - penaltyHp) <= 0) {
-    addLog(`${_logTimeUp()}[${words}] would have been the end — Hexeh's Incantation intervenes.`, 'hexeh');
+    addLog(_incLog() + `${_logTimeUp()}[${words}] would have been the end — Hexeh's Incantation intervenes.`, 'hexeh');
     stopCombatTimer();
     _swarmChargeReset();
     state.selected = [];
@@ -5550,9 +5583,9 @@ async function swarmStrike() {
     if (_hexPrizeLine) addLog(_hexPrizeLine, 'hexeh');
     // D3: medal flash on a surviving good hit — overkill (long-word base) then quickstrike.
     { const _cf = []; if (okBase > 0) _cf.push({ icon: 'overkill1', text: `Overkill +${okBase} XP` }); if (timerBonus > 0) _cf.push({ icon: 'quickstrike', text: `Quickstrike +${timerBonus} XP` }); if (_cf.length) _showCommitFlash(_cf); }
-    if (_eggFlashPromise) await _eggFlashPromise; // NF2: HEXEH flash first if it was in this volley
-    await _maybeLetterUseAchievement(_luWords, _luRack); // NF2: before the tile refresh + timer restart below
   }
+  if (hasHexeh) showHexehEggFlash();   // v86: after the volley's medal, on the award track
+  if (!belowMin) await _maybeLetterUseAchievement(_luWords, _luRack); // NF2 (v86: award track, after Hexeh)
   _swarmRefresh(usedIdx);      // SWARM: cycle only the used tiles; unused (incl. dodged) letters stay
   _swarmChargeReset();
   if (enc.type === 'monster' || enc.type === 'boss') startCombatTimer(minLen); // SWARM: fresh per-volley timer (no-op off Hard; T8: bosses too)
@@ -5575,16 +5608,18 @@ const _UI_ICONS = {
   buyPotion: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#d5f6ff;fill-opacity:0.64497;stroke-width:0.361067;stroke-dasharray:none" width="0.27697012" height="0.12624049" x="2.5940559" y="0.58212584" transform="matrix(0.65306481,0.75730203,-0.75756564,0.65275899,0,0)" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.212219" width="0.17134413" height="0.033946943" x="1.1919047" y="2.4535968" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.212219" width="0.17134413" height="0.033946991" x="1.2205971" y="2.4860923" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.212219" width="0.17134413" height="0.033946991" x="1.2478924" y="2.5147779" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.205319" width="0.16038409" height="0.033946991" x="1.2735834" y="2.5445695" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.152118" width="0.088037081" height="0.033946991" x="1.2978644" y="2.5786557" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0991247" width="0.037382502" height="0.033946991" x="1.3210768" y="2.6023102" /><rect style="fill:#784421;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.034950193" height="0.11287248" x="-0.67428398" y="2.4771981" transform="matrix(0.76806969,-0.64036627,0.65131846,0.7588045,0,0)" /><rect style="fill:#a05a2c;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.034950189" height="0.11287248" x="-0.63933855" y="2.4766927" transform="matrix(0.76806554,-0.64037124,0.65132008,0.75880311,0,0)" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.2297993" y="2.5147779" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.3824413" y="2.5040393" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0480914" width="0.013218614" height="0.022596566" x="1.3632488" y="2.4729474" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.3020768" y="2.6032836" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.049777" width="0.02" height="0.016000001" x="1.2788644" y="2.5780923" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.2545834" y="2.545543" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.3489592" y="2.6032836" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.3764017" y="2.5786557" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.3859016" y="2.5706558" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.4149675" y="2.5365696" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0452204" width="0.018093145" height="0.014596442" x="1.1828581" y="2.4535968" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0452204" width="0.018093145" height="0.014596442" x="1.3542023" y="2.4729474" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485167" width="0.018999999" height="0.016000001" x="1.2039309" y="2.4810922" /><rect style="fill:#d5f6ff;fill-opacity:0.64497;stroke-width:0.0898057;stroke-dasharray:none" width="0.13952637" height="0.015502933" x="-0.70897526" y="2.5239756" transform="rotate(-40.639826)" /><rect style="fill:#d5f6ff;fill-opacity:0.64497;stroke-width:0.154508;stroke-dasharray:none" width="0.11472154" height="0.055810552" x="-0.69657284" y="2.5394785" transform="rotate(-40.639826)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.01877431" height="0.053697787" x="-0.65166765" y="2.5450125" transform="matrix(0.76288698,-0.64653187,0.63794958,0.77007813,0,0)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.01877431" height="0.053697787" x="-0.55573076" y="2.5442934" transform="matrix(0.76288698,-0.64653187,0.63794958,0.77007813,0,0)" inkscape:transform-center-x="-0.069246419" inkscape:transform-center-y="0.17983398" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.103372" width="0.039274089" height="0.035139978" x="1.3145013" y="2.4918594" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.103372" width="0.039274089" height="0.035139978" x="1.3537755" y="2.5269995" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-0.72774404" y="2.5100658" transform="rotate(-40.639826)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-2.5510731" y="-0.71048826" transform="rotate(-130.54854)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-2.5513999" y="-0.57932448" transform="rotate(-130.54854)" inkscape:transform-center-x="0.040307617" inkscape:transform-center-y="0.087849935" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-2.6044936" y="-0.58757335" transform="rotate(-130.54854)" inkscape:transform-center-x="0.040307617" inkscape:transform-center-y="0.087849935" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-2.6048219" y="-0.7044577" transform="rotate(-130.54854)" inkscape:transform-center-x="0.040307617" inkscape:transform-center-y="0.087849935" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-0.56944889" y="2.5100658" transform="rotate(-40.639826)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.27803543" height="0.017245634" x="2.5966129" y="0.54163045" transform="matrix(0.64659828,0.76283069,-0.76165085,0.64798764,0,0)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.27803543" height="0.017245634" x="2.5973806" y="0.68391842" transform="matrix(0.64659828,0.76283069,-0.76165085,0.64798764,0,0)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.14" height="0.01724576" x="-0.70897526" y="2.5096169" transform="rotate(-40.639826)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.12449595" height="0.017245829" x="-0.70196378" y="2.8710902" transform="matrix(0.75763408,-0.65267956,0.65151977,0.75863165,0,0)" /></g></svg>`,
   buyLetter: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#f4eed7;stroke:none;stroke-width:1.15577" width="0.43653971" height="0.39519858" x="1.047998" y="2.2551594" /><rect style="fill:#784421;stroke:none;stroke-width:0.118469" width="0.082039393" height="0.022094727" x="1.0810709" y="2.499073" /><rect style="fill:#784421;stroke:none;stroke-width:0.101597" width="0.060335293" height="0.022094727" x="1.2329996" y="2.4360268" /><text xml:space="preserve" transform="matrix(0.26458333,0,0,0.26458333,1.0459309,2.2530923)" style="text-orientation:auto;stroke-width:0.01889764;fill:#000000;stroke-opacity:0.75739646;font-size:1.33333333px;-inkscape-font-specification:'Britannic Bold, ';font-family:'Britannic Bold';font-stretch:normal;writing-mode:lr-tb;direction:ltr;font-weight:normal;font-style:normal;font-variant:normal;white-space:pre;shape-inside:url(#rect2)" /><path style="fill:#000000;stroke-width:0.00499999;stroke-opacity:0.757396" d="M 1.1668538,2.0732583 1.0893391,2.24069" /><path style="fill:#784421;stroke-width:0.00499999;stroke-opacity:0.757396" d="m 1.1182779,2.3399087 -0.069246,0.2294433 0.027905,-0.00103 0.011369,-0.045475 0.038241,-0.125057 0.048576,0.1715657 0.064079,-0.00103 -0.062012,-0.2325439 z" /><path style="fill:#784421;stroke-width:0.00499999;stroke-opacity:0.757396" d="m 1.3063802,2.3337075 0.1684651,-0.00103 0.00413,0.01757 -0.1147216,0.1932699 h 0.1033528 v 0.020671 l -0.1746663,0.00103 v -0.023772 l 0.1105875,-0.1860351 -0.097152,-0.00207 z" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1513507" y="2.3378415" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3973306" y="2.5414469" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1182778" y="2.3368082" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1358479" y="2.3884847" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.337386" y="2.5362792" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3549559" y="2.4525633" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3704588" y="2.332674" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.4055989" y="2.3874509" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.42937" y="2.5404134" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.212329" y="2.5435138" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1844237" y="2.4742675" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1802896" y="2.4287922" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1472167" y="2.4949381" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.0841714" y="2.4401612" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.2588378" y="2.4339597" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3353189" y="2.5176754" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.2950113" y="2.5383461" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3311847" y="2.4804683" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3869953" y="2.4370601" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3725259" y="2.3998532" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.4138671" y="2.3564448" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.4469401" y="2.3357744" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3415201" y="2.3326738" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.0583333" y="2.5311115" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1038085" y="2.4959717" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.175122" y="2.5445473" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1978596" y="2.5063069" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1658202" y="2.4019206" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1089761" y="2.3698812" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1585855" y="2.4484291" /></g></svg>`,
   buyMap: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#784421;stroke:none;stroke-width:1.02334" width="0.37930501" height="0.35656741" x="1.0759033" y="2.2768631" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.1109309" y="2.3030922" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.1109309" y="2.3680923" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.1109309" y="2.4330924" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.1759309" y="2.4330924" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.2409309" y="2.3680923" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.3059309" y="2.3680923" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.2409309" y="2.4330924" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.3709309" y="2.3680923" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.3709309" y="2.4330924" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.3709309" y="2.4980924" /><rect style="fill:#ffcc00;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.3709309" y="2.5630922" /></g></svg>`,
-  hpHeart: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#d40000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.3022461" y="2.344043" /><rect style="fill:#d40000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.3559895" y="2.4349935" /><rect style="fill:#d40000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2991455" y="2.2654946" /><rect style="fill:#d40000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1823567" y="2.4970052" /><rect style="fill:#d40000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1410155" y="2.348177" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2857095" y="2.4060545" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.3931965" y="2.3605795" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2236978" y="2.5590169" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.0790038" y="2.2866669" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1038085" y="2.4308593" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2071614" y="2.3109701" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2774414" y="2.4970052" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.3683918" y="2.2854559" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1988932" y="2.4060545" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.0459309" y="2.3605793" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1451496" y="2.2654946" /></g></svg>`,
+  hpHeart: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#d40000;stroke:none;stroke-width:0.679988" width="0.44235021" height="0.13500001" x="1.0459309" y="2.3540351" /><rect style="fill:#d40000;stroke:none;stroke-width:0.351535" width="0.38" height="0.041999999" x="1.0771059" y="2.4872143" /><rect style="fill:#d40000;stroke:none;stroke-width:0.301755" width="0.28" height="0.041999999" x="1.1271058" y="2.5272143" /><rect style="fill:#d40000;stroke:none;stroke-width:0.241943" width="0.18000001" height="0.041999999" x="1.1771058" y="2.5672143" /><rect style="fill:#d40000;stroke:none;stroke-width:0.157408" width="0.079999998" height="0.039999999" x="1.2271057" y="2.6072142" /><rect style="fill:#d40000;stroke:none;stroke-width:0.234973" width="0.17826812" height="0.039999999" x="1.0688375" y="2.3174434" /><rect style="fill:#d40000;stroke:none;stroke-width:0.205611" width="0.13000003" height="0.041999999" x="1.3109308" y="2.2774434" /><rect style="fill:#d40000;stroke:none;stroke-width:0.205611" width="0.12999991" height="0.041999999" x="1.0971057" y="2.2774434" /><rect style="fill:#d40000;stroke:none;stroke-width:0.23085" width="0.17206708" height="0.039999999" x="1.2909309" y="2.3174434" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.117106" y="2.4542143" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1671059" y="2.5042143" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.2171059" y="2.5292144" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3483332" y="2.3477509" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3983332" y="2.3977509" /></g></svg>`,
   spellSucceed: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#338000;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.1999267" y="2.5941017" /><rect style="fill:#338000;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.0499268" y="2.4441016" /><rect style="fill:#338000;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.1099267" y="2.5341017" /><rect style="fill:#338000;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.2371061" y="2.5135968" /><rect style="fill:#338000;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.3082812" y="2.3730922" /><rect style="fill:#338000;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.3859309" y="2.3080924" /><rect style="fill:#225500;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.0459309" y="2.4060547" /><rect style="fill:#225500;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.1099267" y="2.5041018" /><rect style="fill:#225500;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.2119309" y="2.5435967" /><rect style="fill:#225500;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.2671061" y="2.4835968" /><rect style="fill:#225500;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.3082812" y="2.4030921" /><rect style="fill:#225500;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.3682812" y="2.2830923" /><rect style="fill:#44aa00;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.4282812" y="2.2530923" /><rect style="fill:#44aa00;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.0799267" y="2.4741015" /><rect style="fill:#44aa00;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.1399267" y="2.5641017" /><rect style="fill:#44aa00;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.2299267" y="2.5641017" /><rect style="fill:#44aa00;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.2782812" y="2.4330921" /><rect style="fill:#44aa00;stroke:none;stroke-width:0.166957" width="0.059999999" height="0.059999999" x="1.3382813" y="2.3430922" /></g></svg>`,
   spellFail: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#d40000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.3932812" y="2.5791016" /><rect style="fill:#d40000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.1009308" y="2.5791016" /><rect style="fill:#d40000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.3457812" y="2.3680925" /><rect style="fill:#d40000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.1559308" y="2.3755925" /><rect style="fill:#d40000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.1559309" y="2.4841015" /><rect style="fill:#d40000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.3382813" y="2.4916015" /><rect style="fill:#d40000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.3932812" y="2.2880924" /><rect style="fill:#d40000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.1009308" y="2.2880924" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.1209308" y="2.3205924" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.1959307" y="2.3880925" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.195931" y="2.4566014" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.2907813" y="2.4566014" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.2909309" y="2.3880923" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.0459309" y="2.2530923" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.0459309" y="2.5991015" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.4332812" y="2.5991015" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.4332812" y="2.2530923" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.1209309" y="2.5241015" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.3582813" y="2.5316014" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.153043" width="0.055" height="0.055" x="1.3657812" y="2.3205924" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.4207811" y="2.3080924" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.1759307" y="2.3480923" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.3257812" y="2.3480926" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.1759309" y="2.5041015" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.3182813" y="2.5116014" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.4132812" y="2.5591016" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.0809309" y="2.5591016" /><rect style="fill:#d40000;stroke:none;stroke-width:0.246564" width="0.08972352" height="0.087509051" x="1.2285578" y="2.4128468" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.0809308" y="2.3080924" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.111304" width="0.039999999" height="0.039999999" x="1.2509309" y="2.4366014" /></g></svg>`,
   spellShort:    `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#aa8800;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.0469644" y="2.4205236" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.1926919" y="2.4535966" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.2423013" y="2.4205236" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.3838948" y="2.4525633" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.0928302" y="2.4542396" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.1430826" y="2.4215574" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.2898437" y="2.4194901" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.2408772" y="2.4534016" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.4345376" y="2.4205239" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.1430826" y="2.4535968" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.045931" y="2.4535968" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.3880289" y="2.4184568" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.337386" y="2.4535971" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.4345376" y="2.4525633" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.192692" y="2.4194903" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.2888101" y="2.4525633" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.0955403" y="2.4215574" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.139131" width="0.050000001" height="0.050000001" x="1.339453" y="2.4194903" /></g></svg>`,
   medal1: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#3771c8;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1286132" y="2.3027017" /><rect style="fill:#214478;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1120768" y="2.3316405" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1244791" y="2.4639323" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2174966" y="2.3781493" /><rect style="fill:#2c5aa0;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.0810709" y="2.2592936" /><rect style="fill:#2c5aa0;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.3260171" y="2.3440428" /><rect style="fill:#ffdd55;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2195637" y="2.5590169" /><rect style="fill:#ffdd55;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.3146484" y="2.4639323" /><rect style="fill:#ffdd55;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1585854" y="2.3936524" /><rect style="fill:#214478;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.312728" y="2.3016682" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2195637" y="2.4639323" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1503172" y="2.5424807" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2774413" y="2.3946857" /><rect style="fill:#3771c8;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.3564481" y="2.2590427" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2919108" y="2.5404134" /><rect style="fill:#ffffff;stroke-width:0.00419626;stroke-opacity:0.757396" width="0.027905272" height="0.031005861" x="1.3322183" y="2.5455806" /><rect style="fill:#ffffff;stroke-width:0.00419626;stroke-opacity:0.757396" width="0.027905272" height="0.031005861" x="1.3084471" y="2.5745196" /></g></svg>`,
   medal2: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#d40000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1286132" y="2.3027017" /><rect style="fill:#800000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1120768" y="2.3316405" /><rect style="fill:#93a7ac;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1244791" y="2.4639323" /><rect style="fill:#93a7ac;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2174966" y="2.3781493" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.0810709" y="2.2592936" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.3260171" y="2.3440428" /><rect style="fill:#dbe2e3;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2195637" y="2.5590169" /><rect style="fill:#dbe2e3;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.3146484" y="2.4639323" /><rect style="fill:#dbe2e3;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1585854" y="2.3936524" /><rect style="fill:#800000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.312728" y="2.3016682" /><rect style="fill:#b7c4c8;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2195637" y="2.4639323" /><rect style="fill:#b7c4c8;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.1503172" y="2.5424807" /><rect style="fill:#b7c4c8;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2774413" y="2.3946857" /><rect style="fill:#d40000;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.3564481" y="2.2590427" /><rect style="fill:#93a7ac;stroke:none;stroke-width:0.264583" width="0.095084637" height="0.095084637" x="1.2919108" y="2.5404134" /><rect style="fill:#ffffff;stroke-width:0.00419626;stroke-opacity:0.757396" width="0.027905272" height="0.031005861" x="1.3322183" y="2.5455806" /><rect style="fill:#ffffff;stroke-width:0.00419626;stroke-opacity:0.757396" width="0.027905272" height="0.031005861" x="1.3084471" y="2.5745196" /></g></svg>`,
-  overkill1: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#ececec;stroke:none;stroke-width:0.833285" width="0.27796215" height="0.32262677" x="1.1288086" y="2.3114748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.244253" width="0.039999999" height="0.19262695" x="1.0888087" y="2.3614748" /><rect style="fill:#000000;stroke:none;stroke-width:0.280313" width="0.20296223" height="0.050000001" x="1.1788086" y="2.2614748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.0834783" width="0.029999999" height="0.029999999" x="1.2199309" y="2.4577882" /><rect style="fill:#000000;stroke:none;stroke-width:0.222608" width="0.079999998" height="0.079999998" x="1.2671061" y="2.4080923" /><rect style="fill:#000000;stroke:none;stroke-width:0.222609" width="0.079999998" height="0.079999998" x="1.1288086" y="2.4077883" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.179124" width="0.16575524" height="0.025000025" x="1.1538086" y="2.6291018" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.101403" width="0.033199999" height="0.039999999" x="1.1871309" y="2.5891018" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.101403" width="0.033199999" height="0.039999999" x="1.2583903" y="2.5891018" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3817708" y="2.5294747" /><rect style="fill:#333333;stroke:none;stroke-width:0.120647" width="0.025" height="0.075195216" x="1.1288086" y="2.5300922" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3195637" y="2.6044748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1288086" y="2.2864747" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1038086" y="2.3114748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3817707" y="2.3114748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3567708" y="2.2864747" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1538086" y="2.2614748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.224478" width="0.087207034" height="0.074626923" x="1.3195637" y="2.5544748" /><rect style="fill:#4d4d4d;stroke:none;stroke-width:0.273347" width="0.050000001" height="0.193" x="1.4067708" y="2.3614748" /><rect style="fill:#4d4d4d;stroke:none;stroke-width:0.0983798" width="0.025000025" height="0.050000001" x="1.1288086" y="2.6041017" /></g></svg>`,
-  overkill2: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#ececec;stroke:none;stroke-width:0.833285" width="0.27796215" height="0.32262677" x="1.1288086" y="2.3114748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.244253" width="0.039999999" height="0.19262695" x="1.0888087" y="2.3614748" /><rect style="fill:#000000;stroke:none;stroke-width:0.280313" width="0.20296223" height="0.050000001" x="1.1788086" y="2.2614748" /><rect style="fill:#ff6600;stroke:none;stroke-width:0.0834783" width="0.029999999" height="0.029999999" x="1.2199309" y="2.4577882" /><rect style="fill:#ff6600;stroke:none;stroke-width:0.222608" width="0.079999998" height="0.079999998" x="1.2671061" y="2.4080923" /><rect style="fill:#ff6600;stroke:none;stroke-width:0.222609" width="0.079999998" height="0.079999998" x="1.1288086" y="2.4077883" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.179124" width="0.16575524" height="0.025000025" x="1.1538086" y="2.6291018" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.101403" width="0.033199999" height="0.039999999" x="1.1871309" y="2.5891018" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.101403" width="0.033199999" height="0.039999999" x="1.2583903" y="2.5891018" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3817708" y="2.5294747" /><rect style="fill:#333333;stroke:none;stroke-width:0.120647" width="0.025" height="0.075195216" x="1.1288086" y="2.5300922" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3195637" y="2.6044748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1288086" y="2.2864747" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1038086" y="2.3114748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3817707" y="2.3114748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3567708" y="2.2864747" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1538086" y="2.2614748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.224478" width="0.087207034" height="0.074626923" x="1.3195637" y="2.5544748" /><rect style="fill:#4d4d4d;stroke:none;stroke-width:0.273347" width="0.050000001" height="0.193" x="1.4067708" y="2.3614748" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0984109" width="0.029999999" height="0.041693039" x="1.2846612" y="2.4405644" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.3138938" y="2.4589596" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.2950701" y="2.4178567" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.3311849" y="2.4101887" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.3239501" y="2.4318929" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.1854572" y="2.4318929" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.1937255" y="2.4091551" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.158533" y="2.4197464" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0466971" width="0.015383697" height="0.018306958" x="1.2287195" y="2.4709036" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.1775059" y="2.4592104" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.100122" width="0.029999999" height="0.043154672" x="1.1483015" y="2.4387474" /><rect style="fill:#4d4d4d;stroke:none;stroke-width:0.0983798" width="0.025000025" height="0.050000001" x="1.1288086" y="2.6041017" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.269173" y="2.4091551" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.1306802" y="2.4091551" /></g></svg>`,
+  overkill1: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#cccccc;stroke:none;stroke-width:0.826585" width="0.27796215" height="0.31745914" x="1.1288086" y="2.3114748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.244253" width="0.039999999" height="0.19262695" x="1.0888087" y="2.3614748" /><rect style="fill:#000000;stroke:none;stroke-width:0.280313" width="0.20296223" height="0.050000001" x="1.1788086" y="2.2614748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.0834783" width="0.029999999" height="0.029999999" x="1.2199309" y="2.4577882" /><rect style="fill:#000000;stroke:none;stroke-width:0.222608" width="0.079999998" height="0.079999998" x="1.2671061" y="2.4080923" /><rect style="fill:#000000;stroke:none;stroke-width:0.222609" width="0.079999998" height="0.079999998" x="1.1288086" y="2.4077883" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.179124" width="0.16575524" height="0.025000025" x="1.1538086" y="2.6291018" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.101403" width="0.033199999" height="0.039999999" x="1.1871309" y="2.5891018" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.101403" width="0.033199999" height="0.039999999" x="1.2583903" y="2.5891018" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3817708" y="2.5294747" /><rect style="fill:#333333;stroke:none;stroke-width:0.120647" width="0.025" height="0.075195216" x="1.1288086" y="2.5300922" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3195637" y="2.6044748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1288086" y="2.2864747" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1038086" y="2.3114748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3817707" y="2.3114748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3567708" y="2.2864747" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1538086" y="2.2614748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.224478" width="0.087207034" height="0.074626923" x="1.3195637" y="2.5544748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.273347" width="0.050000001" height="0.193" x="1.4067708" y="2.3614748" /><rect style="fill:#4d4d4d;stroke:none;stroke-width:0.0983798" width="0.025000025" height="0.050000001" x="1.1288086" y="2.6041017" /></g></svg>`,
+  overkill2: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#cccccc;stroke:none;stroke-width:0.825238" width="0.27796215" height="0.31642559" x="1.1288086" y="2.3114748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.244253" width="0.039999999" height="0.19262695" x="1.0888087" y="2.3614748" /><rect style="fill:#000000;stroke:none;stroke-width:0.280313" width="0.20296223" height="0.050000001" x="1.1788086" y="2.2614748" /><rect style="fill:#ff6600;stroke:none;stroke-width:0.0834783" width="0.029999999" height="0.029999999" x="1.2199309" y="2.4577882" /><rect style="fill:#ff6600;stroke:none;stroke-width:0.222608" width="0.079999998" height="0.079999998" x="1.2671061" y="2.4080923" /><rect style="fill:#ff6600;stroke:none;stroke-width:0.222609" width="0.079999998" height="0.079999998" x="1.1288086" y="2.4077883" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.179124" width="0.16575524" height="0.025000025" x="1.1538086" y="2.6291018" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.101403" width="0.033199999" height="0.039999999" x="1.1871309" y="2.5891018" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.101403" width="0.033199999" height="0.039999999" x="1.2583903" y="2.5891018" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3817708" y="2.5294747" /><rect style="fill:#333333;stroke:none;stroke-width:0.120647" width="0.025" height="0.075195216" x="1.1288086" y="2.5300922" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3195637" y="2.6044748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1288086" y="2.2864747" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1038086" y="2.3114748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3817707" y="2.3114748" /><rect style="fill:#333333;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3567708" y="2.2864747" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1538086" y="2.2614748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.224478" width="0.087207034" height="0.074626923" x="1.3195637" y="2.5544748" /><rect style="fill:#1a1a1a;stroke:none;stroke-width:0.273347" width="0.050000001" height="0.193" x="1.4067708" y="2.3614748" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0839279" width="0.029999999" height="0.030324224" x="1.2846612" y="2.4405644" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0383646" width="0.015383697" height="0.012356562" x="1.3138938" y="2.4589596" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.2950701" y="2.4178567" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.3104538" y="2.4178567" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.3239501" y="2.4318929" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.1854572" y="2.4318929" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.1739167" y="2.4197464" /><rect style="fill:#999999;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.3316419" y="2.4092009" /><rect style="fill:#999999;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.2671061" y="2.4080923" /><rect style="fill:#999999;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.1934249" y="2.4077883" /><rect style="fill:#999999;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.1288086" y="2.4077883" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.158533" y="2.4197464" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0466971" width="0.015383697" height="0.018306958" x="1.2287195" y="2.4709036" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0383646" width="0.015383697" height="0.012356562" x="1.1775059" y="2.4592104" /><rect style="fill:#ffff00;stroke:none;stroke-width:0.0873134" width="0.029999999" height="0.032819387" x="1.1483015" y="2.4387474" /><rect style="fill:#4d4d4d;stroke:none;stroke-width:0.0983798" width="0.025000025" height="0.050000001" x="1.1288086" y="2.6041017" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.2796863" y="2.4178567" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0519896" width="0.015383697" height="0.022691848" x="1.1431493" y="2.4197464" /></g></svg>`,
   quickstrike: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#fff6d5;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.243252" y="2.4326425" /><rect style="fill:#fff6d5;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.2815754" y="2.2944336" /><rect style="fill:#fff6d5;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.245402" y="2.2799642" /><rect style="fill:#fff6d5;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.2092284" y="2.2820313" /><rect style="fill:#fff6d5;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.2454019" y="2.3388753" /><rect style="fill:#fff6d5;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.2092284" y="2.3295736" /><rect style="fill:#fff6d5;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.1730549" y="2.336808" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.085248" y="2.5284405" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.1660017" y="2.6117089" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.0572997" y="2.428792" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.0649681" y="2.483356" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.1030133" y="2.5617087" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="1.130471" y="2.5899072" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="2.2196391" y="-1.2548424" transform="rotate(91.577013)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="2.2953672" y="-1.1746764" transform="rotate(91.577013)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="2.2372327" y="-1.2180738" transform="rotate(91.577013)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="2.3563941" y="-1.1515808" transform="rotate(91.577013)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="2.2700298" y="-1.1923422" transform="rotate(91.577013)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698362" width="0.025195314" height="0.025" x="2.3250048" y="-1.1618786" transform="rotate(91.577013)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698632" width="0.025195315" height="0.025019309" x="-2.6278434" y="1.3470293" transform="matrix(0.00919511,-0.99995772,0.99995785,0.00918093,0,0)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698632" width="0.025195315" height="0.025019309" x="-2.5012653" y="1.4598609" transform="matrix(0.00919511,-0.99995772,0.99995785,0.00918093,0,0)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698632" width="0.025195315" height="0.025019309" x="-2.5807171" y="1.4216722" transform="matrix(0.00919511,-0.99995772,0.99995785,0.00918093,0,0)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698632" width="0.025195315" height="0.025019309" x="-2.6068351" y="1.387475" transform="matrix(0.00919511,-0.99995772,0.99995785,0.00918093,0,0)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0698632" width="0.025195315" height="0.025019309" x="-2.54092" y="1.4485177" transform="matrix(0.00919511,-0.99995772,0.99995785,0.00918093,0,0)" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.123048" width="0.044159468" height="0.044281337" x="0.53159928" y="-2.6864622" transform="matrix(-0.60443141,0.79665719,-0.59683179,-0.80236638,0,0)" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0834783" width="0.029999999" height="0.029999999" x="1.3510725" y="2.3000166" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0834783" width="0.029999999" height="0.029999999" x="1.2609049" y="2.3926187" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.114598" width="0.033922128" height="0.050000001" x="1.2390141" y="2.526963" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0834783" width="0.029999999" height="0.029999999" x="1.2746485" y="2.3764412" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.0834783" width="0.029999999" height="0.029999999" x="-1.3237826" y="2.3567765" transform="scale(-1,1)" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.114598" width="0.033922069" height="0.050000001" x="-1.2729362" y="2.476963" transform="scale(-1,1)" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.0834783" width="0.029999999" height="0.029999999" x="-1.3465756" y="2.3345139" transform="scale(-1,1)" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0834783" width="0.029999999" height="0.029999999" x="1.3333073" y="2.3188155" /></g></svg>`,
   floorClear: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#ffcc00;stroke:none;stroke-width:0.368925" width="0.13179523" height="0.13337478" x="1.2220206" y="2.3617117" transform="matrix(0.9997537,0.02219313,-0.00785268,0.99996917,0,0)" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.190409" width="0.069230586" height="0.067635231" x="1.2539549" y="2.2950571" transform="matrix(0.99977046,0.02142489,-0.00813438,0.99996692,0,0)" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.190409" width="0.069230586" height="0.067635231" x="1.1534615" y="2.3616936" transform="matrix(0.99977046,0.02142489,-0.00813438,0.99996692,0,0)" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.190409" width="0.069230586" height="0.067635231" x="1.3544859" y="2.3617947" transform="matrix(0.99977046,0.02142489,-0.00813438,0.99996692,0,0)" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.190409" width="0.069230586" height="0.067635231" x="1.3198893" y="2.4961171" transform="matrix(0.99977046,0.02142489,-0.00813438,0.99996692,0,0)" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.190409" width="0.069230586" height="0.067635231" x="1.1880956" y="2.4960158" transform="matrix(0.99977046,0.02142489,-0.00813438,0.99996692,0,0)" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.1896266" y="2.4971297" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.1544691" y="2.5640211" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.3570706" y="2.3914781" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.2315553" y="2.3902218" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.3554465" y="2.5684292" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.1890764" y="2.5647626" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.1794691" y="2.5890212" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.3208392" y="2.5676877" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3094131" y="2.4333694" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.2032005" y="2.4304445" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.2583796" y="2.446903" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.4289027" y="2.401036" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.3304465" y="2.5934293" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.3042128" y="2.3659632" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.1419691" y="2.6140213" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.1087106" y="2.4076447" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.2786627" y="2.3909633" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.2367339" y="2.5228713" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.4039028" y="2.4135361" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.3213893" y="2.5000546" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.0837107" y="2.3951447" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.2446054" y="2.2975886" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.3679465" y="2.6184294" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.2696054" y="2.2975886" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.274282" y="2.524313" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.2565553" y="2.3652217" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.2571055" y="2.2725885" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.1560931" y="2.3870699" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.2895808" y="2.4552689" /><rect style="fill:#d4aa00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.2282004" y="2.4554446" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.2571055" y="2.2975886" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.4039028" y="2.401036" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.1087106" y="2.3951447" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.3554465" y="2.5934293" /><rect style="fill:#aa8800;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.1544691" y="2.5890212" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.0695652" width="0.025" height="0.025" x="1.209448" y="2.36448" /></g></svg>`,
+  loot: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#ffcc00;stroke:none;stroke-width:0.149326" width="0.059285786" height="0.048575848" x="1.1974849" y="2.282547" /><rect style="fill:#ffcc00;stroke:none;stroke-width:0.102528" width="0.042374559" height="0.032039389" x="1.2981117" y="2.3063183" /><rect style="fill:#ffdd55;stroke:none;stroke-width:0.0964606" width="0.038757179" height="0.031005858" x="1.2981117" y="2.2753124" /><rect style="fill:#ffdd55;stroke:none;stroke-width:0.168284" width="0.055293635" height="0.066146612" x="1.242818" y="2.300117" /><rect style="fill:#c87137;stroke:none;stroke-width:0.263618" width="0.34519869" height="0.026000001" x="1.0945067" y="2.6086261" /><rect style="fill:#c87137;stroke:none;stroke-width:0.230504" width="0.30179048" height="0.022737816" x="1.1162108" y="2.6313639" /><rect style="fill:#c87137;stroke:none;stroke-width:0.260425" width="0.35036632" height="0.025" x="1.0919229" y="2.4453285" /><rect style="fill:#c87137;stroke:none;stroke-width:0.235833" width="0.28732106" height="0.025" x="1.1234455" y="2.4225907" /><rect style="fill:#c87137;stroke:none;stroke-width:0.194966" width="0.19637047" height="0.025" x="1.1689208" y="2.399853" /><rect style="fill:#c87137;stroke:none;stroke-width:0.281554" width="0.39377454" height="0.026000001" x="1.0702188" y="2.5858884" /><rect style="fill:#c87137;stroke:none;stroke-width:0.32667" width="0.39377454" height="0.035" x="1.0702188" y="2.4680662" /><rect style="fill:#c87137;stroke:none;stroke-width:0.257428" width="0.17466645" height="0.048999999" x="1.1797727" y="2.353344" /><rect style="fill:#c87137;stroke:none;stroke-width:0.12494" width="0.041999999" height="0.048" x="1.1554848" y="2.3068349" /><rect style="fill:#c87137;stroke:none;stroke-width:0.132261" width="0.048575956" height="0.046508975" x="1.3301512" y="2.3068349" /><rect style="fill:#c87137;stroke:none;stroke-width:0.0914997" width="0.046575941" height="0.023215022" x="1.1974849" y="2.3311229" /><rect style="fill:#c87137;stroke:none;stroke-width:0.0703518" width="0.039999999" height="0.015980195" x="1.291394" y="2.3383577" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.198417" width="0.17569983" height="0.028938893" x="1.1797727" y="2.3765988" /><rect style="fill:#c87137;stroke:none;stroke-width:0.534413" width="0.41444501" height="0.089000002" x="1.0598835" y="2.5001059" /><rect style="fill:#2a7fff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.209745" y="2.3662634" /><rect style="fill:#5599ff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.2397174" y="2.3765988" /><rect style="fill:#2a7fff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.2696897" y="2.3662636" /><rect style="fill:#5599ff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.299662" y="2.3662636" /><rect style="fill:#5599ff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.3296343" y="2.3559282" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.100862" width="0.042374715" height="0.031006046" x="1.2547035" y="2.3946853" /><rect style="fill:#2a7fff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.2247312" y="2.3972695" /><rect style="fill:#0066ff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.209745" y="2.4179401" /><rect style="fill:#5599ff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.2671061" y="2.3895178" /><rect style="fill:#2a7fff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.2970784" y="2.3998532" /><rect style="fill:#5599ff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.3120645" y="2.4205239" /><rect style="fill:#0066ff;stroke:none;stroke-width:0.0692608" width="0.029972354" height="0.020670637" x="1.1797727" y="2.3559279" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.159244" width="0.15089513" height="0.021704193" x="1.1162108" y="2.6313639" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.120733" width="0.080615349" height="0.023352142" x="1.0945067" y="2.6086261" /><rect style="fill:#ffd42a;stroke:none;stroke-width:0.144412" width="0.063561983" height="0.042374834" x="1.2557369" y="2.2639434" /><rect style="fill:#ffffff;stroke-width:0.00221162;stroke-opacity:0.757396" width="0.015502929" height="0.015502932" x="1.2903602" y="2.2753124" /><rect style="fill:#ffffff;stroke-width:0.00221162;stroke-opacity:0.757396" width="0.015502929" height="0.015502932" x="1.3058631" y="2.2908154" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.172554" width="0.082682393" height="0.046508882" x="1.0686685" y="2.5621173" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.152775" width="0.035140086" height="0.085782968" x="1.0598835" y="2.5012145" /><rect style="fill:#d38d5f;stroke:none;stroke-width:0.129384" width="0.04754243" height="0.045475349" x="1.339453" y="2.4680662" /><rect style="fill:#d38d5f;stroke:none;stroke-width:0.0670772" width="0.017570099" height="0.033072963" x="1.3869954" y="2.4804685" /><rect style="fill:#d38d5f;stroke:none;stroke-width:0.0670772" width="0.017570099" height="0.033072963" x="1.3218828" y="2.457731" /></g></svg>`,
+  incant: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#9955ff;stroke:none;stroke-width:0.341371" width="0.050000001" height="0.30100939" x="1.2502599" y="2.3030922" /><rect style="fill:#9955ff;stroke:none;stroke-width:0.481961" width="0.15000001" height="0.2" x="1.2002599" y="2.3535969" /><rect style="fill:#9955ff;stroke:none;stroke-width:0.124442" width="0.02" height="0.1" x="1.1809309" y="2.4035969" /><rect style="fill:#9955ff;stroke:none;stroke-width:0.124442" width="0.02" height="0.1" x="1.348931" y="2.4035969" /><rect style="fill:#9955ff;stroke:none;stroke-width:0.380256" width="0.31402093" height="0.059469376" x="1.11226" y="2.4220922" /><rect style="fill:#7f2aff;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1108478" y="2.2824788" /><rect style="fill:#b380ff;stroke:none;stroke-width:0.0787038" width="0.039999999" height="0.02" x="1.426281" y="2.4418268" /><rect style="fill:#b380ff;stroke:none;stroke-width:0.0787038" width="0.039999999" height="0.02" x="1.0722599" y="2.4418268" /><rect style="fill:#b380ff;stroke:none;stroke-width:0.0787038" width="0.02" height="0.039999999" x="1.2652599" y="2.6041017" /><rect style="fill:#b380ff;stroke:none;stroke-width:0.250433" width="0.090000004" height="0.090000004" x="1.2302599" y="2.4070923" /><rect style="fill:#b380ff;stroke:none;stroke-width:0.0787038" width="0.02" height="0.039999999" x="1.2652599" y="2.2630923" /><rect style="fill:#7f2aff;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3826659" y="2.5697427" /><rect style="fill:#6600ff;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.0858479" y="2.3324788" /><rect style="fill:#6600ff;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.4076658" y="2.5197427" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.055652" width="0.02" height="0.02" x="1.3002599" y="2.3870924" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.055652" width="0.02" height="0.02" x="1.3202599" y="2.4070923" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.055652" width="0.02" height="0.02" x="1.3302599" y="2.4270923" /></g></svg>`,
 };
 // Inline an icon at a square px (or em) size; icons are ~1:1 and centered via preserveAspectRatio.
 function _uiIcon(name, size) {
@@ -5733,7 +5768,7 @@ function _dkRunReset() { _dkOrder = _dkOrderLock() || 'qwerty'; _dkLockAsked = f
 function _dkNewStats() {
   return { fights: 0, rounds: 0, failedRounds: 0, timeUps: 0, solves: 0, solveGuesses: 0, byGuess: [0, 0, 0, 0, 0],
            boardSolves: 0, letterKills: 0, showOnes: 0, newWords: 0, firstHits: 0, secondHits: 0, autoDimmed: 0,
-           strikes: 0, best: {} };
+           strikes: 0, wonSolves: 0, best: {} };   // v86: wonSolves = solves after a letter kill (already a won round)
 }
 // Decode_08: best hidden word by length, only when the player spelled the word itself (not a board-complete
 // solve, a Hint finish or an incantation). Same {word, tileScore} shape as Array's _bestByLength.
@@ -5934,8 +5969,11 @@ async function _dkLetterHit(enc, g, pct) {
 }
 // Finished without a solve: kill gold/XP, no word XP, no overkill or First/Second Hit.
 // The slain line is the vetted shared kill line (Action_Log_rebuild), confirmed by Heather 2026-11-22.
+// v86 (devnotes3 12/3 tweak 8, spec §12): with guesses left, the player is asked "You have won - continue guessing?"
+// (Heather's wording). Yes = keep guessing the same word: no extra pay, no penalty if the guesses or the Hard clock run
+// out, and the clock keeps running. Bosses too (only possible once the boss floor is down). Not in the tutorial.
 async function _dkKillNoSolve(enc, g) {
-  state.dk.done = true;
+  const dk = state.dk;
   enc.data.currentHp = 0;
   gainGold(enc.data.gold);
   const hx = _dkHintXp(enc, Math.max(1, Math.floor(xpAward(enc.data.xp))));
@@ -5943,10 +5981,31 @@ async function _dkKillNoSolve(enc, g) {
   gainXp(xp);
   _dkStat('letterKills');
   addLog(`${_logTimeUp()}${enc.data.name} slain by ${g}! +${enc.data.gold} gold, +${xp} XP${hx.note}`, 'loot');
-  addLog(`The word was ${state.dk.word}.`, 'system');   // same reveal as a failed round (Heather 2026-11-23)
+  if (!_tutorialActive && !_logTimeUpFlag && dk.guesses.length < DK_GUESSES) {
+    dk.won = true;
+    renderAll();
+    triggerHitAnimation(true);
+    await _awardsDone();
+    if (_dkStale(enc, dk) || dk.done) return;
+    _dkBusy = true; renderWordBuilder();
+    const go = await _dkConfirm('You have won - continue guessing?', 'Yes', 'No');
+    _dkBusy = false;
+    if (_dkStale(enc, dk) || dk.done) return;   // the buzzer ended it while the question was up
+    if (go) { renderAll(); return; }
+    await _dkWonEnd(enc, dk);
+    return;
+  }
   renderAll();
   triggerHitAnimation(true);
-  showFlashLong(`The word was ${state.dk.word}`, 2500, false, '1rem');
+  await _dkWonEnd(enc, dk);
+}
+// The round ends after a letter kill (straight away, on No, or when a continued round runs out): reveal the word, then
+// the kill transition. A continued round that solves goes through _dkSolve instead.
+async function _dkWonEnd(enc, dk) {
+  dk.done = true;
+  addLog(`The word was ${dk.word}.`, 'system');   // same reveal as a failed round (Heather 2026-11-23)
+  renderAll();
+  showFlashLong(`The word was ${dk.word}`, 2500, false, '1rem');
   stopCombatTimer();
   await _dkKillDone(enc);
 }
@@ -5988,8 +6047,8 @@ async function dkStrike(auto) {
   const solved = golds === min || board;
   // The solving guess pays solve damage instead of letter damage.
   const pay = solved ? { pct: 0 } : _dkLetterPay(dk, g, m);
-  if (solved || pay.blues || pay.golds) _dkStat('strikes');   // Decode_08: a word strike = a guess that found something new (or the solve)
-  if (!pay.pct) addLog(`Spelled ${g}.`, 'system');   // a damaging guess logs its damage line instead
+  if (!dk.won && (solved || pay.blues || pay.golds)) _dkStat('strikes');   // Decode_08: a word strike = a guess that found something new (or the solve); v86: not after a letter kill
+  if (!pay.pct || dk.won) addLog(`Spelled ${g}.`, 'system');   // v86: after a letter kill, guesses deal nothing   // a damaging guess logs its damage line instead
   const share = golds / min;
   // Blood drops = this guess's correct-spot share: none / under 50% / 50% up to 100% / the solve.
   const drops = golds === 0 ? 0 : (golds === min ? 3 : (share >= 0.5 ? 2 : 1));
@@ -6005,7 +6064,7 @@ async function dkStrike(auto) {
   Object.keys(seen).forEach(L => { dk.knownMin[L] = Math.max(dk.knownMin[L] || 0, seen[L]); });
   dk.spell = [];
   if (solved) { await _dkSolve(enc, g, dk.guesses.length, board); return; }
-  if (pay.pct && await _dkLetterHit(enc, g, pay.pct)) return;
+  if (pay.pct && !dk.won && await _dkLetterHit(enc, g, pay.pct)) return;
   if (dk.guesses.length >= DK_GUESSES) { await _dkFail(enc); return; }
   renderAll();
   // Auto-dim after guesses 2–4 (batch 4; Decode_07 schedule below). Skipped when the buzzer submitted
@@ -6209,6 +6268,17 @@ async function _dkTimeUp(enc) {
 async function _dkSolve(enc, g, n, board) {
   const dk = state.dk;
   dk.done = true;
+  if (dk.won) {   // v86 tweak 8: solved after a letter kill. No extra pay; the stats count it (Heather: bragging rights, the stats).
+    stopCombatTimer();
+    _dkStat('solves'); _dkStat('solveGuesses', n); _dkStat('wonSolves');
+    if (state.stats) statsDepth().dk.byGuess[Math.min(5, n) - 1]++;
+    if (board) _dkStat('boardSolves');
+    if (!board && !_dkIncSolve && !dk.hintFin) _dkStatBest(dk.word);
+    await _dkSolveFlair();
+    if (state.gameOver || state.currentEncounter !== enc || state.dk !== dk) return;
+    await _dkKillDone(enc);
+    return;
+  }
   if (_dkTutOn()) { _dkTut.solvedOn = n; _dkTut.lastWord = dk.word; }   // Decode_10: picks Hexeh's kill line
   const quick = state.mode === 'hard' ? Math.floor(Math.max(0, _timerSecondsLeft) / 5) : 0;
   stopCombatTimer();
@@ -6269,7 +6339,7 @@ let _dkSolveFx = false;   // the header is playing the solve flair (re-applied o
 async function _dkSolveFlair() {
   _dkSolveFx = true;
   renderAll();
-  await _dkWait(_irisReduced() ? 900 : 2000);
+  await _dkWait(_irisReduced() ? 900 : DK_SOLVE_FLAIR_MS);   // v86: 1100 (was 2000)
   _dkSolveFx = false;
 }
 async function _dkHitAchievement(n, g) {
@@ -6278,27 +6348,14 @@ async function _dkHitAchievement(n, g) {
   gainXp(r.xp); gainGold(r.gold);
   addLog(`${r.name} Attempt on ${g}! +${r.xp} XP, +${r.gold} gold`, 'loot');
   renderAll();
-  const wasTiming = _pauseCombatTimer();
-  await _dkShowHitFlash(r);
-  if (wasTiming && !state.gameOver && state.currentEncounter) _resumeCombatTimer();
+  _awardQueue(() => _dkShowHitFlash(r));   // v86: award track (the next round / kill transition runs underneath)
 }
 // Same takeover as _showLetterUseFlash: medal icon + message, then the reward drops in, then fade.
 function _dkShowHitFlash(r) {
   return new Promise(resolve => {
     const flashEl = document.getElementById('flavor-flash');
     const textEl  = document.getElementById('flavor-flash-text');
-    const msg = `${r.name} Attempt!`;
-    const iconHtml = '<div style="margin-bottom:10px;line-height:0">' + _uiIcon(r.icon, '1.5em') + '</div>';
-    textEl.innerHTML = iconHtml + '<em>' + msg + '</em>';
-    flashEl.classList.remove('fading');
-    flashEl.classList.add('visible');
-    setTimeout(() => {
-      textEl.innerHTML = iconHtml + '<em>' + msg + '</em><br><span style="font-size:0.9em;color:var(--gold2)">+' + r.xp + ' XP · +' + r.gold + ' gold</span>';
-    }, 1700);
-    setTimeout(() => {
-      flashEl.classList.add('fading');
-      setTimeout(() => { flashEl.classList.remove('visible', 'fading'); resolve(); }, 600);
-    }, 3800);
+    resolve(_flavorShow(r.icon, `${r.name} Attempt!`, '+' + r.xp + ' XP · +' + r.gold + ' gold'));
   });
 }
 
@@ -6325,7 +6382,7 @@ async function _dkBossFuse() {
   textEl.textContent = '';
 }
 async function _dkKillDone(enc) {
-  await new Promise(r => setTimeout(r, 520));
+  await _deathLinger();   // v86 tweak 4 (was 520)
   if (enc.type === 'boss') {
     const bossName = enc.data.name;
     state.currentEncounter = null;
@@ -6335,7 +6392,7 @@ async function _dkKillDone(enc) {
     if (state.depth >= MAX_DEPTH) {
       switchTab('map');
       await revealDungeon();
-      if (state.depth === 3) await _dropDemoBonusTile(); // DEMO: tease tile before the finale (as Array/Swarm)
+      await _awardsDone(); if (state.depth === 3) await _dropDemoBonusTile();   // v86: after the award track // DEMO: tease tile before the finale (as Array/Swarm)
       await showDemoVictoryScene();                       // DEMO: thanks-for-playing splash
       await endGame(true, false, bossName);
     } else {
@@ -6344,11 +6401,12 @@ async function _dkKillDone(enc) {
       await revealDungeon();
       state._pendingDescentCell = bossEntryCell;
       state._pendingDescentBossName = bossName;
+      await _awardsDone();   // v86: the awards finish on the map before the fuse / tile drop / choice
       // The d3/d4 boss letter does double duty: a blue soft hint every later round (Decode_09), and the bonus tile
       // in the treasure/exit rack. The d5 boss fuses the two blues into one gold uncover (Decode_11).
       if (state.depth === 3 || state.depth === 4) state.dkBossLetters = (state.dkBossLetters || 0) + 1;
       else if (state.depth === 5 && (state.dkBossLetters || 0) > 0) await _dkBossFuse();   // Decode_11
-      if (state.depth === 3) await _dropDemoBonusTile(); // DEMO: intermediate-boss branch is dead (MAX_DEPTH 3); kept resolvable
+      await _awardsDone(); if (state.depth === 3) await _dropDemoBonusTile();   // v86: after the award track // DEMO: intermediate-boss branch is dead (MAX_DEPTH 3); kept resolvable
       const depthLabels = {3:'third',4:'fourth',5:'fifth',6:'sixth'};
       const depthWord = depthLabels[state.depth] || `depth ${state.depth}`;
       document.getElementById('early-exit-title').textContent = `${bossName} Defeated!`;
@@ -6403,14 +6461,15 @@ function _dkStrikeBack(enc, dk) {
 
 async function _dkFail(enc, timeUp) {
   const dk = state.dk;
+  if (dk.won) { await _dkWonEnd(enc, dk); return; }   // v86 tweak 8: the creature is already dead, so no strike-back
   dk.done = true;
   stopCombatTimer();
   const min = enc.data.minLen, maxHp = _swarmMaxHp(enc);
   if (enc.data.currentHp === undefined || enc.data.currentHp > maxHp) enc.data.currentHp = maxHp;
   const hpLost = _dkStrikeBack(enc, dk);   // Decode_06: progress tiers in ½ HP steps (was minLen − best golds, min 1)
   if (state.hp - hpLost <= 0 && (state.incantations || 0) > 0) {   // never-die invariant (spec §6), checked before potions as in Array
-    addLog(timeUp ? `Time's up! That would have been the end — Hexeh's Incantation intervenes.`   // Heather 2026-11-30
-                  : `Five misses would have been the end — Hexeh's Incantation intervenes.`, 'hexeh');
+    addLog(_incLog() + (timeUp ? `Time's up! That would have been the end — Hexeh's Incantation intervenes.`   // Heather 2026-11-30
+                  : `Five misses would have been the end — Hexeh's Incantation intervenes.`), 'hexeh');
     dk.done = false;
     renderAll();
     await _dkIncantation(true);
@@ -6452,7 +6511,7 @@ const _dkWait = ms => new Promise(r => setTimeout(r, ms));
 function _dkHidden(dk) { const h = []; dk.known.forEach((x, i) => { if (!x) h.push(i); }); return h; }
 // Array's forced-use rule: holding an incantation blocks Hint and New Word (Show One stays open).
 function _dkIncBlock() {
-  if ((state.incantations || 0) > 0) { showFlashLong("You need to use Hexeh's Incantation", 2500, false, '1rem'); return true; }
+  if ((state.incantations || 0) > 0 && !(state.dk && state.dk.won)) { showFlashLong("You need to use Hexeh's Incantation", 2500, false, '1rem'); return true; }
   return false;
 }
 // Hint penalty: once a Hint is bought, solve/kill XP is halved for the rest of the fight (Array keeps
@@ -6619,7 +6678,7 @@ function _dkPicker(dk, cost, opt) {   // opt (Decode_10 tutorial): { only: slot 
 
 // New Word (the New Tiles uses, per depth): confirm, then a fresh round with no failure damage.
 async function _dkNewWord() {
-  if (_dkLocked() || state.shufflesLeft <= 0) return;
+  if (_dkLocked() || state.shufflesLeft <= 0 || state.dk.won) return;
   const tut = _dkTutOn();
   if (tut && _dkTut.assist !== 'new') return;   // Decode_10: New Word only for the Fight 5 lesson
   if (_dkIncBlock()) return;
@@ -6650,7 +6709,7 @@ async function _dkNewWord() {
 async function _dkIncantation(auto) {
   const enc = state.currentEncounter, dk = state.dk;
   if (!enc || !dk || (state.incantations || 0) <= 0) return;
-  if (!auto && _dkLocked()) return;
+  if (!auto && (_dkLocked() || dk.won)) return;
   state.incantations--;
   if (state.stats) {
     state.stats.incantationsUsed++;
@@ -6659,7 +6718,7 @@ async function _dkIncantation(auto) {
   }
   _dkBusy = true;
   dk.spell = [];
-  addLog('Hexeh conjures: ' + dk.word, 'hexeh');
+  addLog(_incLog() + 'Hexeh conjures: ' + dk.word, 'hexeh');
   renderAll();
   const wasTiming = _pauseCombatTimer();
   await _dkWait(1000);
@@ -7035,7 +7094,7 @@ function _dkRenderWordBuilder() {
   const tutA = _dkTutOn() ? (_dkTut.assist || 'none') : null;   // Decode_10 tutorial: only the lesson's assist is live
   if (hintBtn) { hintBtn.style.display = _giveUpUnlocked ? 'none' : ''; hintBtn.disabled = locked || (tutA && tutA !== 'hint'); }
   const sw = document.getElementById('btn-swap'); if (sw) { sw.style.display = ''; sw.disabled = locked || (tutA && tutA !== 'show'); }
-  document.getElementById('btn-shuffle').disabled = locked || state.shufflesLeft <= 0 || (tutA && tutA !== 'new');
+  document.getElementById('btn-shuffle').disabled = locked || state.shufflesLeft <= 0 || dk.won || (tutA && tutA !== 'new');
   document.getElementById('shuffle-uses').textContent = state.shufflesLeft;
   document.getElementById('btn-free-shuffle').disabled = locked;
   const cb = document.getElementById('btn-charge'); if (cb) cb.style.display = 'none';
@@ -7049,6 +7108,7 @@ function _dkRenderWordBuilder() {
     wd.innerHTML = dk.spell.map((L, i) => {
       let k = '';
       if (dk.known[i] === L) k = 'g'; else if (_dkPlaced(dk, L) > 0 || (dk.knownMin[L] || 0) > 0) k = 'b';
+      if (k === 'b' && _dkTriedHere(dk, L, i)) k = 'b t';   // v86 blue X: tried in this spot already, and it isn't here
       return `<span class="dk-sp ${k}${_dkTut.hexSpell ? ' tut' : ''}">${L}</span>`;
     }).join('');
   }
@@ -7057,6 +7117,8 @@ function _dkRenderWordBuilder() {
   const strikeBtn = document.getElementById('btn-strike');
   strikeBtn.disabled = locked || dk.spell.length !== min || !_dkTutStrikeOk(dk);   // Decode_10: forced answers   // Strike only at exactly minLen: no too-short penalty in Decode
 }
+// v86 blue X (spec §12): L was guessed in slot i this round and that slot isn't L. Any copy counts, marked or not.
+function _dkTriedHere(dk, L, i) { return dk.guesses.some(gx => gx.word[i] === L && gx.m[i] !== 'g'); }
 // Encounter column: Swarm's word list, reworked — header = one slot per letter, rows = the 5 guesses.
 function _dkRenderList(enc, dk) {
   const min = enc.data.minLen;
@@ -7289,7 +7351,7 @@ async function strikeWord() {
       // banking an incantation, force it to fire instead of dying. No HP is lost — the
       // incantation arranges a playable word for them to strike.
       if ((state.incantations || 0) > 0 && !_tutorialActive && (state.hp - hpLost) <= 0) {
-        addLog(`${_logTimeUp()}${wordUpper} would have been the end — Hexeh's Incantation intervenes.`, 'hexeh');
+        addLog(_incLog() + `${_logTimeUp()}${wordUpper} would have been the end — Hexeh's Incantation intervenes.`, 'hexeh');
         state.selected = [];
         await useIncantation();
         btn.disabled = false;
@@ -7403,7 +7465,7 @@ async function strikeWord() {
       if (_tutorialActive) {
         if (!isKillingBlow) showFlash(`+${hitXp} XP`); // tutorial keeps its simple XP flash
       } else {
-        await _showSpellFlash('spellSucceed');
+        _showSpellFlash('spellSucceed');   // v86: the screen track doesn't wait on it
         const _cf = [];
         if (_okXp > 0) _cf.push({icon: (word.length >= enc.data.minLen + 2 && isKillingBlow) ? 'overkill2' : 'overkill1', text:`Overkill +${_okXp} XP`});
         if (timerBonus > 0) _cf.push({icon:'quickstrike', text:`Quickstrike +${timerBonus} XP`});
@@ -7458,15 +7520,16 @@ async function strikeWord() {
           // or bonus-tile drop. triggerHitAnimation(true) already fired above; wait it out, then
           // clear the encounter, cycle the used tiles, and render — same completion the normal
           // monster kill does — so the boss strike doesn't freeze the tiles mid-reveal.
-          await new Promise(r => setTimeout(r, 520));
+          replaceUsedTiles(selectedIndices);   // v86: the tiles cycle now; the creature lingers; awards play on top
+          renderWordBuilder();
+          await _deathLinger();
           state.currentEncounter = null;
-          replaceUsedTiles(selectedIndices);
           renderAll();
           if (state.depth >= MAX_DEPTH) {
             // Final boss — game won
             switchTab('map');
             await revealDungeon();
-            if (state.depth === 3) await _dropDemoBonusTile(); // DEMO: tease tile before the finale
+            await _awardsDone(); if (state.depth === 3) await _dropDemoBonusTile();   // v86: after the award track // DEMO: tease tile before the finale
             await showDemoVictoryScene();                       // DEMO: thanks-for-playing splash
             await endGame(true, false, bossName);
           } else {
@@ -7478,7 +7541,7 @@ async function strikeWord() {
             state._pendingDescentCell = bossEntryCell;
             state._pendingDescentBossName = bossName;
             // Depth 3 & 4 bonus tile — shared helper (also used by the HEXEH easter-egg path)
-            if (state.depth === 3) await _dropDemoBonusTile(); // DEMO: intermediate-boss branch is dead (MAX_DEPTH 3); kept resolvable
+            await _awardsDone(); if (state.depth === 3) await _dropDemoBonusTile();   // v86: after the award track // DEMO: intermediate-boss branch is dead (MAX_DEPTH 3); kept resolvable
             // Populate and show early exit overlay
             const depthLabels = {3:'third',4:'fourth',5:'fifth',6:'sixth'};
             const depthWord = depthLabels[state.depth] || `depth ${state.depth}`;
@@ -7492,11 +7555,12 @@ async function strikeWord() {
           return;
         } else {
           stopCombatTimer();
-          // Wait for death animation, then clear encounter and switch to map atomically
-          await new Promise(r => setTimeout(r, 520));
+          // v86: the tiles cycle now, the creature lingers (tweak 4), then clear the encounter and switch to the map
+          replaceUsedTiles(selectedIndices);
+          renderWordBuilder();
+          await _deathLinger();
           state.currentEncounter = null;
           wordCache.clear();
-          replaceUsedTiles(selectedIndices);
           autoSwitchToMap();
           renderAll();
           updateAudioForState();
@@ -7535,13 +7599,15 @@ async function strikeWord() {
     if (state.stats) statsDepth().treasureLooted++;
     const lootPenaltyNote = lootHintCount >= 1 ? ' Hint penalty: no bonus gold, −50% XP' : '';
     addLog(`${wordUpper} — Looted ${enc.data.desc}! +${totalGold} gold, +${lootXp} XP${lootPenaltyNote}`, 'loot');
-    showFlash(`+${totalGold} gold`);
-    // NF2 (bug 1): letter-use achievement for treasure — fire BEFORE the tiles cycle + map switch so the
-    // takeover isn't cut (treasure runs no combat timer, so no pause/resume guard is needed here).
+    // v86 (devnotes3 12/3 tweak 1): the loot flash replaces the +gold pop; tile use follows it on the award track.
+    // The room holds a beat (tiles cycle meanwhile), then the iris to the map runs under the flash.
+    _flavorAward('loot', 'Treasure Looted!', `+${lootXp} XP · +${totalGold} gold`);
     await _maybeLetterUseAchievement([word], state.letters.length);
+    replaceUsedTiles(selectedIndices);
+    renderWordBuilder();
+    await _lootHold();
     state.currentEncounter = null;
     wordCache.clear();
-    replaceUsedTiles(selectedIndices);
     autoSwitchToMap();
     if (_tutorialActive && state.playerPos === 6) {
       const wasOverride = tutorialFlag('loot_intercept_done') && word.toLowerCase() !== 'jazz';
@@ -7565,7 +7631,7 @@ async function strikeWord() {
       const tExitXp = xpAward(wordXpBonus);
       gainXp(tExitXp);
       addLog(`${wordUpper} — Depth ${state.depth} completed! +${tExitXp} XP`, 'loot');
-      showFlash(`+${tExitXp} XP`);
+      _flavorAward(null, 'Level Completed!', `+${tExitXp} XP`);   // v86 tweak 1 (Hexeh's line waits for it)
       state.currentEncounter = null;
       wordCache.clear();
       replaceUsedTiles(selectedIndices);
@@ -7584,16 +7650,17 @@ async function strikeWord() {
     // the ones just used — so the strike visibly completes instead of freezing the selected
     // tiles. (The rack is re-dealt on the next floor anyway.)
     addLog(exitMsg, 'loot');
-    showFlash(`+${exitXpRaw} XP`);
+    _flavorAward(null, 'Level Completed!', `+${exitXpRaw} XP`);   // v86 tweak 1: no icon, XP only (Heather 2026-12-03)
     const _luExitRack = state.letters.length; // tile count is preserved by replaceUsedTiles
     replaceUsedTiles(selectedIndices);
     renderAll();
     // NF2 (bug 1): letter-use achievement at the exit — before the descent transition (timer already
     // stopped above; the rack re-deals on the next floor so there's no cycle to guard).
     await _maybeLetterUseAchievement([word], _luExitRack);
-    await new Promise(r => setTimeout(r, 800)); // let the cycle-in read before descending
+    await _lootHold();   // v86: the room holds, then the map shows and the flash sits on it
     switchTab('map');
     await revealDungeon();
+    await _awardsDone();   // v86: the exit is the one place the screen waits for the award track
     await irisDepth(() => { // NF1: depth iris (was fadeToBlack + boxed Depth flash)
       // Floor-change mutations happen inside the black so the sidebar never updates mid-transition
       snapshotDepthRooms(); // capture the floor's room counts before the grid is rebuilt
@@ -7654,6 +7721,7 @@ async function continueDescending() {
 }
 
 async function endGame(won, trapped, bossName, victoryDepth, gaveUp, tutorialDone) {
+  await _awardsDone();   // v86: never cut an award off with the end-game modal
   stopCombatTimer();
   _stopAllAudio();
   state.gameOver = true;
@@ -7961,6 +8029,84 @@ function _irisTextLayer(g, text, alpha) {
 // Keys (arrow moves, typing, Enter-to-strike) are ignored while an iris runs.
 window.addEventListener('keydown', e => { if (_irisBusy) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
+// ===== AWARD TRACK (v86 — devnotes3 12/3 tweaks 4–7; mock-up of record _award_mockup.html) =====
+// Two tracks run at once (Heather 2026-12-03). The screen track (hit/death, tiles cycling, the panel iris) takes its normal
+// time and never waits on an award. The award track plays the common-quick medals first (overkill/quickstrike, grow in
+// place), then the slower flavor flashes one at a time (loot / level complete, tile use, 1st/2nd Attempt, HEXEH egg, floor
+// clear). While it plays, input is held (taps, keys, moves) and the Hard clock is frozen. Only the exit's descent, a boss
+// kill's tile drop + early-exit choice, Hexeh's lines and the end of the game wait for it (_awardsDone).
+const DEATH_LINGER_MS = 1100;        // tweak 4: kill → iris (was 520)
+const AWARD_MEDAL_DELAY_MS = 300;    // the medal starts this long after the strike
+const AWARD_MEDAL_MS = 1800;         // medal run time
+const AWARD_GROW = 2.0;              // the medal grows from 0.6× to this (overflowing a phone edge is fine, Heather)
+const LOOT_HOLD_MS = 1150;           // treasure/exit room holds before leaving
+const DK_SOLVE_FLAIR_MS = 1100;      // Decode solve flair (was 2000)
+let _awardChain = Promise.resolve(), _awardPending = 0;
+function _awardBusy() { return _awardPending > 0; }
+function _awardBlock(on) {
+  let el = document.getElementById('award-block');
+  if (!el) { el = document.createElement('div'); el.id = 'award-block'; document.body.appendChild(el); }
+  el.style.display = on ? 'block' : 'none';
+}
+function _awardQueue(fn) {
+  _awardPending++; _awardBlock(true);
+  const p = _awardChain.then(fn).catch(e => console.error(e)).finally(() => {
+    if (--_awardPending <= 0) { _awardPending = 0; _awardBlock(false); }
+  });
+  _awardChain = p;
+  return p;
+}
+async function _awardsDone() { let p; do { p = _awardChain; await p; } while (p !== _awardChain); }
+window.addEventListener('keydown', e => { if (_awardBusy()) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+// Grow-in-place flash. mode 'dim' = full-screen dim behind it (medals); 'boxed' = the dark box only (incantation).
+function _growFlash(html, ms, mode) {
+  return new Promise(resolve => {
+    let dim = null;
+    if (mode === 'dim') { dim = document.createElement('div'); dim.className = 'award-dim'; dim.style.setProperty('--d', ms + 'ms'); document.body.appendChild(dim); }
+    const el = document.createElement('div');
+    el.className = 'score-flash grow' + (mode === 'boxed' ? ' boxed' : '') + (_irisReduced() ? ' still' : '');
+    el.style.setProperty('--d', ms + 'ms');
+    const sc = t => (0.6 + (AWARD_GROW - 0.6) * t).toFixed(3);
+    el.style.setProperty('--s0', sc(0)); el.style.setProperty('--s10', sc(0.1)); el.style.setProperty('--s85', sc(0.85)); el.style.setProperty('--s100', sc(1));
+    el.innerHTML = html;
+    document.body.appendChild(el);
+    setTimeout(() => { el.remove(); if (dim) dim.remove(); resolve(); }, ms);
+  });
+}
+function _awardMedal(html) {
+  return _awardQueue(async () => {
+    await new Promise(r => setTimeout(r, AWARD_MEDAL_DELAY_MS));
+    await _growFlash(html, AWARD_MEDAL_MS, 'dim');
+  });
+}
+// The flavor-flash format (icon above, message, the reward drops in, fade): the tile-use / 1st-2nd Attempt look.
+function _flavorShow(iconName, msg, reward) {
+  return new Promise(resolve => {
+    const flashEl = document.getElementById('flavor-flash');
+    const textEl  = document.getElementById('flavor-flash-text');
+    const iconHtml = iconName ? '<div style="margin-bottom:10px;line-height:0">' + _uiIcon(iconName, '1.5em') + '</div>' : '';
+    textEl.innerHTML = iconHtml + '<em>' + msg + '</em>';
+    flashEl.classList.remove('fading');
+    flashEl.classList.add('visible');
+    setTimeout(() => {
+      textEl.innerHTML = iconHtml + '<em>' + msg + '</em><br><span style="font-size:0.9em;color:var(--gold2)">' + reward + '</span>';
+    }, 1700);                                   // pause, then the reward drops in below the message
+    setTimeout(() => {
+      flashEl.classList.add('fading');
+      setTimeout(() => { flashEl.classList.remove('visible', 'fading'); resolve(); }, 600);
+    }, 3800);
+  });
+}
+function _flavorAward(iconName, msg, reward) { return _awardQueue(() => _flavorShow(iconName, msg, reward)); }
+// Screen-track holds: the room/creature stays put for a beat with input held (no stray tap on a dead fight).
+async function _holdInput(ms) {
+  const was = state.hintLocked; state.hintLocked = true;
+  try { await new Promise(r => setTimeout(r, ms)); } finally { state.hintLocked = was; }
+}
+function _deathLinger() { return _holdInput(DEATH_LINGER_MS); }
+function _lootHold() { return _holdInput(LOOT_HOLD_MS); }
+function _incLog() { return _uiIcon('incant', '1.15em') + ' '; }   // tweak 2: incant.svg on the incantation log lines
+
 // Flash queue: stack multiple simultaneous flashes vertically so they don't overlap
 let _activeFlashes = 0;
 function showFlash(text) {
@@ -8051,6 +8197,7 @@ function _showCommitFlash(items) {
   const rowCls = 'cf-row' + (stack ? ' cf-stack' : '');
   // Bare = a lone spell-result icon (no medal, no text): drop the framing box so a single svg isn't boxed.
   const bare = !hasMedal && items.every(it => !it.text);
+  if (hasMedal) { _awardMedal(`<span class="${rowCls}">${row}</span>`); return; }   // v86: common-quick, grows in place
   showFlashHtml(`<span class="${rowCls}">${row}</span>`, hasMedal ? 2250 : 1400, hasMedal, hasMedal ? 'cf-medal' : (bare ? 'cf-bare' : ''));
 }
 
@@ -8082,17 +8229,7 @@ function _showLetterUseFlash(best) {
     const msg = best.tier === 100
       ? 'All letter tiles used on a word!'
       : best.used + ' of ' + best.total + ' letter tiles used on a word!';
-    const iconHtml = '<div style="margin-bottom:10px;line-height:0">' + _uiIcon(iconName, '1.5em') + '</div>';
-    textEl.innerHTML = iconHtml + '<em>' + msg + '</em>';
-    flashEl.classList.remove('fading');
-    flashEl.classList.add('visible');
-    setTimeout(() => {
-      textEl.innerHTML = iconHtml + '<em>' + msg + '</em><br><span style="font-size:0.9em;color:var(--gold2)">+' + best.xp + ' XP \u00b7 +' + best.gold + ' gold</span>';
-    }, 1700);                                   // pause, then the reward drops in below the message
-    setTimeout(() => {
-      flashEl.classList.add('fading');
-      setTimeout(() => { flashEl.classList.remove('visible', 'fading'); resolve(); }, 600);
-    }, 3800);
+    resolve(_flavorShow(iconName, msg, '+' + best.xp + ' XP \u00b7 +' + best.gold + ' gold'));
   });
 }
 // Fire once per strike for the best qualifying word. Holds the fight: pause the Hard clock for the
@@ -8109,9 +8246,7 @@ async function _maybeLetterUseAchievement(words, rackSize) {
     _d.letterUse.push({ tier: best.tier, used: best.used, total: best.total, word: best.word });
   }
   addLog((best.tier === 100 ? 'All' : best.used + ' of ' + best.total) + ' tiles used on ' + best.word.toUpperCase() + '! +' + best.xp + ' XP, +' + best.gold + ' gold', 'loot');
-  const wasTiming = _pauseCombatTimer();
-  await _showLetterUseFlash(best);
-  if (wasTiming && !state.gameOver && state.currentEncounter) _resumeCombatTimer();
+  _awardQueue(() => _showLetterUseFlash(best));   // v86: award track (the Hard clock holds while it plays)
   return true;
 }
 
@@ -8449,6 +8584,7 @@ function renderEncounter() {
     document.getElementById('monster-block').classList.remove('hidden');
     document.getElementById('monster-name').textContent = enc.data.name;
     const mAsciiEl = document.getElementById('monster-ascii');
+    _encDeadMark(mAsciiEl, !!enc.data._dead);
     if (enc.data.img) {
       mAsciiEl.innerHTML = `<img src="${enc.data.img}" style="max-width:100%;max-height:100%;object-fit:contain;display:block" alt="${enc.data.name}">`;
     } else {
@@ -8466,6 +8602,7 @@ function renderEncounter() {
     document.getElementById('boss-block').classList.remove('hidden');
     document.getElementById('boss-name').textContent = enc.data.name;
     const bAsciiEl = document.getElementById('boss-ascii');
+    _encDeadMark(bAsciiEl, !!enc.data._dead);
     if (enc.data.img) {
       bAsciiEl.innerHTML = `<img src="${enc.data.img}" style="max-width:100%;max-height:100%;object-fit:contain;display:block" alt="${enc.data.name}">`;
     } else {
@@ -8773,7 +8910,18 @@ function triggerHitAnimation(isDeath) {
   setTimeout(() => {
     block.classList.remove('monster-hit','monster-death-anim');
     if (encPanel) encPanel.classList.remove('monster-panel-hit','monster-death-panel');
+    if (isDeath && state.currentEncounter && state.currentEncounter.data) {   // v86 tweak 4: the corpse greys out while it lingers
+      state.currentEncounter.data._dead = true;
+      imgCol.classList.add('enc-dead');
+    }
   }, 500);
+}
+// v86: renderEncounter keeps the grey on a dead creature through re-renders, and clears it without a fade for the next one.
+function _encDeadMark(el, dead) {
+  if (!el) return;
+  if (dead) { el.classList.add('enc-dead'); return; }
+  if (!el.classList.contains('enc-dead')) return;
+  el.style.transition = 'none'; el.classList.remove('enc-dead'); void el.offsetWidth; el.style.transition = '';
 }
 
 // ===================== HINT & GIVE UP =====================
@@ -9888,7 +10036,7 @@ async function useIncantation() {
     _pendingIncantation = { rec: _incRec, enc };
   }
 
-  addLog('Hexeh conjures: ' + String(targetWord).toUpperCase(), 'hexeh');
+  addLog(_incLog() + 'Hexeh conjures: ' + String(targetWord).toUpperCase(), 'hexeh');
   if (swapLetters) {
     await animateTileSwap(() => { state.letters = swapLetters; state.selected = []; });
   } else {
