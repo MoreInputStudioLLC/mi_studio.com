@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Audio Looper — Game Loop Builder</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;500;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:#0f0f0f; --surf:#181818; --surf2:#202020; --surf3:#282828;
+    --border:#2a2a2a; --border2:#383838; --text:#e8e8e8; --muted:#888; --faint:#444;
+    --accent:#c8f03c; --accentdk:#7aaa00; --danger:#ff5a5a;
+    --audio:#4ac8f0; --audiodk:#1f6f8f;
+    --radius:6px; --mono:'Space Mono',monospace; --sans:'Syne',sans-serif;
+  }
+  html,body { background:var(--bg); color:var(--text); font-family:var(--sans); font-size:14px; min-height:100vh; }
+  .app { max-width:1040px; margin:0 auto; padding:20px 18px 60px; display:flex; flex-direction:column; gap:14px; }
+
+  /* toolbar */
+  .toolbar { display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--surf); border:1px solid var(--border); border-radius:10px; }
+  /* MIS · Mi TOOLS brand lockup (shared across the tools suite) */
+  .logo { display:inline-flex; align-items:center; background:#1c2500; border:1px solid var(--accentdk); border-radius:var(--radius); color:var(--accent); line-height:1; white-space:nowrap; padding:4px 0 4px 11px; }
+  .logo svg { height:15px; width:auto; display:block; overflow:visible; }      /* overflow:visible keeps the mark's edges from clipping */
+  .logo .mis-div { width:1px; align-self:stretch; background:var(--accent); margin:0 11px; }
+  .logo .mis-word { font-family:var(--mono); font-weight:700; font-size:11px; letter-spacing:.19em; transform:translateY(.5px); padding-right:13px; }
+  .t-title { font-size:16px; font-weight:700; letter-spacing:-0.02em; }
+  .t-ver { font-family:var(--mono); font-size:10px; color:var(--faint); margin-left:auto; }
+
+  .note { font-size:11.5px; color:var(--muted); line-height:1.6; }
+  .note code { font-family:var(--mono); font-size:10.5px; background:#241f18; padding:1px 5px; border-radius:3px; color:#d6c98a; }
+  .note b { color:var(--text); }
+
+  /* panels */
+  .panel { background:var(--surf); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .panel h2 { font-family:var(--mono); font-size:10px; font-weight:700; letter-spacing:0.14em; text-transform:uppercase; color:var(--muted); margin-bottom:12px; }
+  .panel h2 .on { color:var(--accent); }
+  .panel h2 .sub { color:var(--faint); font-weight:400; text-transform:none; letter-spacing:0; }
+
+  /* upload */
+  .drop { position:relative; border:1px dashed var(--border2); border-radius:8px; background:var(--surf2); padding:16px; min-height:92px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; cursor:pointer; text-align:center; transition:background .12s,border-color .12s; }
+  .drop.audio:hover, .drop.audio.over { background:#0f1d24; border-color:var(--audiodk); }
+  .drop .k { font-family:var(--mono); font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); }
+  .drop .big { font-size:13px; color:var(--text); }
+  .drop .sub { font-family:var(--mono); font-size:10px; color:var(--faint); }
+  .drop.loaded { border-style:solid; border-color:var(--audiodk); align-items:flex-start; text-align:left; }
+  .drop .meta { font-family:var(--mono); font-size:10.5px; color:var(--muted); word-break:break-all; }
+  .drop .meta b { color:var(--text); font-weight:400; }
+
+  /* waveform + trim */
+  .ruler { position:relative; height:16px; margin-bottom:4px; }
+  .ruler .tick { position:absolute; top:0; transform:translateX(-50%); font-family:var(--mono); font-size:9px; color:var(--faint); white-space:nowrap; }
+  .ruler .tick::before { content:''; position:absolute; left:50%; top:11px; width:1px; height:5px; background:var(--border2); }
+  .wavewrap { position:relative; height:128px; border:1px solid var(--border); border-radius:6px; background:var(--surf2); overflow:hidden; user-select:none; touch-action:none; }
+  .wavewrap canvas { position:absolute; inset:0; width:100%; height:100%; }
+  .region { position:absolute; top:0; bottom:0; background:rgba(74,200,240,.10); border-left:1px solid var(--audiodk); border-right:1px solid var(--audiodk); pointer-events:none; }
+  .dim { position:absolute; top:0; bottom:0; background:rgba(8,8,8,.62); pointer-events:none; }
+  .wh { position:absolute; top:0; bottom:0; width:12px; background:rgba(74,200,240,.4); cursor:ew-resize; z-index:4; display:flex; align-items:center; justify-content:center; transform:translateX(-6px); }
+  .wh::before { content:''; width:2px; height:38%; background:#cfeefb; border-radius:2px; }
+  .wh .lbl { position:absolute; top:3px; font-family:var(--mono); font-size:9px; color:#111; background:var(--audio); padding:0 3px; border-radius:2px; white-space:nowrap; }
+  .wh.l .lbl { left:0; } .wh.r .lbl { right:0; }
+  .playhead { position:absolute; top:0; bottom:0; width:2px; background:var(--accent); z-index:6; pointer-events:none; box-shadow:0 0 6px rgba(200,240,60,.7); display:none; }
+
+  .transport { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:12px; }
+  .clock { font-family:var(--mono); font-size:12px; color:var(--audio); min-width:150px; }
+
+  /* numeric + option controls */
+  .ctrls { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-top:14px; }
+  .field { display:flex; flex-direction:column; gap:4px; }
+  .field label { font-family:var(--mono); font-size:9.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); }
+  .field input, .field select { font-family:var(--mono); font-size:13px; background:var(--surf3); border:1px solid var(--border2); border-radius:5px; color:var(--text); padding:7px 9px; width:100%; }
+  .field input:focus, .field select:focus { outline:none; border-color:var(--audiodk); }
+  .field .hint { font-family:var(--mono); font-size:9px; color:var(--faint); }
+
+  /* buttons */
+  .btn { font-family:var(--sans); font-size:12px; font-weight:500; padding:7px 14px; border:1px solid var(--border2); border-radius:var(--radius); background:var(--surf2); color:var(--text); cursor:pointer; transition:background .12s,border-color .12s,opacity .12s,transform .08s; white-space:nowrap; }
+  .btn:hover:not(:disabled) { background:var(--surf3); border-color:#555; }
+  .btn:active:not(:disabled) { transform:scale(.97); }
+  .btn:disabled { opacity:.3; cursor:not-allowed; }
+  .btn.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:700; }
+  .btn.primary:hover:not(:disabled) { background:#d8ff50; }
+  .btn.wide { min-width:150px; }
+
+  .estrow { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
+  .estval { font-family:var(--mono); font-size:13px; color:var(--audio); } .estval b { color:var(--text); font-weight:700; }
+  .esttag { font-family:var(--mono); font-size:10px; color:var(--faint); }
+
+  /* export */
+  .exprow { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .prog { flex:1; min-width:180px; height:8px; background:var(--surf3); border-radius:4px; overflow:hidden; display:none; }
+  .prog.show { display:block; }
+  .prog .bar { height:100%; width:0%; background:var(--accent); transition:width .15s; }
+  .status { font-family:var(--mono); font-size:11px; color:var(--muted); min-height:1.3em; margin-top:10px; }
+  .status.err { color:var(--danger); } .status.ok { color:var(--accent); }
+  #result { margin-top:12px; display:none; }
+  #result.show { display:block; }
+  #result audio { width:100%; margin-bottom:10px; }
+  #result .outmeta { font-family:var(--mono); font-size:11px; color:var(--muted); margin-bottom:10px; line-height:1.6; }
+  #result .outmeta b { color:var(--accent); }
+  #result .acts { display:flex; gap:10px; flex-wrap:wrap; }
+  #result a.dl { display:inline-block; color:#111; background:var(--accent); font-weight:700; font-size:12px; padding:7px 14px; border-radius:var(--radius); text-decoration:none; }
+
+  .hide { display:none !important; }
+  .filewarn { background:#2a1e08; border:1px solid #7a5a1a; color:#e8cf96; border-radius:10px; padding:12px 16px; font-size:12.5px; line-height:1.6; }
+  .filewarn b { color:#ffe6ad; }
+  .filewarn code { font-family:var(--mono); font-size:11px; background:#1c1305; padding:1px 5px; border-radius:3px; color:#f0d59a; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="toolbar">
+    <span class="logo" title="More Input Studio — Tools">
+      <svg viewBox="0 0 100 100" aria-hidden="true"><g fill="currentColor">
+        <rect x="0" y="0" width="20" height="100"/>
+        <path d="m 85.820833,0 h 8.358334 L 100,5.8208333 V 14.179167 L 94.179167,20 H 85.820833 L 80,14.179167 V 5.8208333 Z"/>
+        <rect x="80" y="35.001781" width="20" height="64.998215"/>
+        <path d="M 12.5,0 49.968082,50 87.5,0 Z"/>
+      </g></svg>
+      <span class="mis-div"></span><span class="mis-word">TOOLS</span>
+    </span>
+    <span class="t-title">Audio Looper — Game Loop Builder</span>
+    <span class="t-ver">v1</span>
+  </div>
+
+  <div class="filewarn hide" id="fileWarn">
+    ⚠ You opened this as a local file, so <b>Export won't work here</b> — browsers block the background worker ffmpeg needs on <code>file://</code> pages.
+    Launch with <b>Run Audio Looper.bat</b> (in this folder) instead; it serves the tool from <code>localhost</code>, where Export works. Loading, trimming &amp; loop preview are fine either way.
+  </div>
+
+  <div class="panel">
+    <p class="note">
+      Trims an audio file to a clean loop and re-encodes it small enough to embed. <b>Pick the loop in/out points, audition the wrap, then export an MP3.</b>
+      Loop preview is sample-accurate (Web Audio) — exactly the seam you'll hear in-game. The export uses <code>libmp3lame</code>; everything runs in your browser, offline, with the bundled engine in <code>ffmpeg/</code>. Nothing is uploaded.<br>
+      For L&amp;L's ambient loop, export then paste the base64 into <code>_AMBIENT_MP3</code> (or hand me the <code>.mp3</code> to inject).
+    </p>
+  </div>
+
+  <!-- 1 LOAD -->
+  <div class="panel">
+    <h2>1 · Load audio</h2>
+    <div class="drop audio" id="dropAudio">
+      <span class="k">Audio</span>
+      <span class="big">Drop a track (<b>.mp3 / .wav / .m4a / .ogg</b>) or click</span>
+      <span class="sub">source stays untouched — export is a copy</span>
+    </div>
+    <input type="file" accept="audio/*" id="fileAudio" class="hide">
+  </div>
+
+  <!-- 2 TRIM + LOOP -->
+  <div class="panel" id="trimPanel">
+    <h2>2 · Trim &amp; loop <span class="on" id="readyTag"></span> <span class="sub" id="trimSub">— drag the edges · shaded = the loop</span></h2>
+    <div class="ruler" id="ruler"></div>
+    <div class="wavewrap" id="wavewrap">
+      <canvas id="wave"></canvas>
+      <div class="dim" id="dimL"></div>
+      <div class="dim" id="dimR"></div>
+      <div class="region" id="region"></div>
+      <div class="wh l" id="whL"><span class="lbl" id="lblL">0.00</span></div>
+      <div class="wh r" id="whR"><span class="lbl" id="lblR">0.00</span></div>
+      <div class="playhead" id="playhead"></div>
+    </div>
+
+    <div class="transport">
+      <button class="btn primary" id="btnLoop" disabled>▶ Play loop</button>
+      <button class="btn" id="btnSeam" disabled title="Starts ~2s before the out-point so you hear the wrap right away">↻ Preview seam</button>
+      <button class="btn" id="btnStop" disabled>■ Stop</button>
+      <span class="clock" id="clock">—</span>
+    </div>
+
+    <div class="ctrls">
+      <div class="field">
+        <label>Loop in-point (s)</label>
+        <input type="number" id="inA" step="0.01" min="0" disabled>
+        <span class="hint">where the loop starts</span>
+      </div>
+      <div class="field">
+        <label>Loop out-point (s)</label>
+        <input type="number" id="inB" step="0.01" min="0" disabled>
+        <span class="hint">wraps back to the in-point here</span>
+      </div>
+      <div class="field">
+        <label>Loop length</label>
+        <input type="text" id="inLen" readonly tabindex="-1">
+        <span class="hint">out − in</span>
+      </div>
+      <div class="field" style="justify-content:flex-end">
+        <button class="btn" id="btnEnd" disabled>Set out → end</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 OUTPUT -->
+  <div class="panel" id="outPanel">
+    <h2>3 · Output</h2>
+    <div class="ctrls">
+      <div class="field">
+        <label>Channels</label>
+        <select id="optCh" disabled>
+          <option value="joint">Keep stereo (joint)</option>
+          <option value="mono">Mono (smaller)</option>
+        </select>
+        <span class="hint">mono ≈ half the data</span>
+      </div>
+      <div class="field">
+        <label>Quality (VBR)</label>
+        <select id="optQ" disabled>
+          <option value="2">High · ~190 kbps</option>
+          <option value="5" selected>Balanced · ~130 kbps</option>
+          <option value="7">Small · ~100 kbps</option>
+          <option value="8">Tiny · ~85 kbps</option>
+        </select>
+        <span class="hint">libmp3lame -q:a</span>
+      </div>
+      <div class="field">
+        <label>Sample rate</label>
+        <select id="optSR" disabled>
+          <option value="0">Keep source</option>
+          <option value="44100">44.1 kHz (full)</option>
+          <option value="32000">32 kHz</option>
+          <option value="22050">22.05 kHz (lo-fi)</option>
+        </select>
+        <span class="hint">22k drops the sparkle</span>
+      </div>
+    </div>
+    <div class="estrow">
+      <span class="estval">Est. file <b id="estMB">—</b></span>
+      <span class="estval">embedded (base64) <b id="estB64">—</b></span>
+      <span class="esttag" id="estTag">rough — actual size shown after export</span>
+    </div>
+  </div>
+
+  <!-- 4 EXPORT -->
+  <div class="panel">
+    <h2>4 · Export</h2>
+    <div class="exprow">
+      <button class="btn primary wide" id="btnExport" disabled>⬇ Trim &amp; encode MP3</button>
+      <div class="prog" id="prog"><div class="bar" id="progBar"></div></div>
+    </div>
+    <div class="status" id="status"></div>
+    <div id="result">
+      <audio id="outAudio" controls loop></audio>
+      <div class="outmeta" id="outMeta"></div>
+      <div class="acts">
+        <a class="dl" id="dlLink">⬇ Download</a>
+        <button class="btn" id="btnCopyB64">⧉ Copy base64 (for _AMBIENT_MP3)</button>
+        <button class="btn" id="btnDlB64">⬇ base64 as .txt</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================
+   Audio Looper v1 — More Input Studio
+   Trim to a loop (sample-accurate Web Audio audition) + re-encode
+   small via ffmpeg.wasm (libmp3lame). Reuses the A/V Muxer's proven
+   self-hosted, single-threaded, classic-worker ffmpeg recipe.
+   ============================================================ */
+
+const FF_DIR = 'ffmpeg/';   // same-origin, served by _serve_audio.js or the website
+
+// ---------- model ----------
+const M = {
+  Da: 0,            // source duration (s)
+  A: 0,             // loop in-point (s)
+  B: 0,             // loop out-point (s)
+  file: null,
+  buf: null,        // decoded AudioBuffer
+  peaks: null,      // {mn,mx,n}
+};
+const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
+const loopLen = ()=> Math.max(0, M.B - M.A);
+
+// ---------- els ----------
+const $ = id => document.getElementById(id);
+const wavewrap=$('wavewrap'), wave=$('wave'), region=$('region'), dimL=$('dimL'), dimR=$('dimR');
+const whL=$('whL'), whR=$('whR'), lblL=$('lblL'), lblR=$('lblR'), ruler=$('ruler'), playhead=$('playhead');
+const inA=$('inA'), inB=$('inB'), inLen=$('inLen'), clock=$('clock'), readyTag=$('readyTag');
+const btnLoop=$('btnLoop'), btnSeam=$('btnSeam'), btnStop=$('btnStop'), btnEnd=$('btnEnd');
+const optCh=$('optCh'), optQ=$('optQ'), optSR=$('optSR'), estMB=$('estMB'), estB64=$('estB64');
+const btnExport=$('btnExport'), statusEl=$('status'), prog=$('prog'), progBar=$('progBar');
+const resultEl=$('result'), outAudio=$('outAudio'), outMeta=$('outMeta'), dlLink=$('dlLink'), btnCopyB64=$('btnCopyB64'), btnDlB64=$('btnDlB64');
+
+if(location.protocol==='file:') $('fileWarn').classList.remove('hide');
+
+// ---------- load ----------
+function wireDrop(dropEl, inputEl, onFile){
+  dropEl.addEventListener('click', ()=> inputEl.click());
+  inputEl.addEventListener('change', e=>{ if(e.target.files[0]) onFile(e.target.files[0]); });
+  ['dragenter','dragover'].forEach(ev=> dropEl.addEventListener(ev, e=>{ e.preventDefault(); dropEl.classList.add('over'); }));
+  ['dragleave','drop'].forEach(ev=> dropEl.addEventListener(ev, e=>{ e.preventDefault(); dropEl.classList.remove('over'); }));
+  dropEl.addEventListener('drop', e=>{ const f=e.dataTransfer.files[0]; if(f) onFile(f); });
+}
+wireDrop($('dropAudio'), $('fileAudio'), loadAudio);
+
+function fmtDur(s){ const m=Math.floor(s/60), r=(s%60); return (m>0? m+'m ':'')+r.toFixed(2)+'s'; }
+
+let _actx=null;
+function actx(){ if(!_actx){ const AC=window.AudioContext||window.webkitAudioContext; _actx=new AC(); } return _actx; }
+
+function loadAudio(file){
+  M.file=file;
+  stopPlay();
+  file.arrayBuffer().then(ab=> actx().decodeAudioData(ab.slice(0)))
+    .then(buf=>{
+      M.buf=buf; M.Da=buf.duration; M.A=0; M.B=buf.duration;
+      computePeaks(buf);
+      const d=$('dropAudio');
+      d.classList.add('loaded');
+      d.innerHTML='<span class="k">Audio ✓</span>'+
+        '<div class="meta"><b>'+file.name+'</b></div>'+
+        '<div class="meta">'+fmtDur(M.Da)+' · '+buf.numberOfChannels+'ch · '+Math.round(buf.sampleRate/1000*10)/10+' kHz · '+(file.size/1048576).toFixed(1)+' MB</div>'+
+        '<div class="meta" style="color:var(--faint)">click to replace</div>';
+      enable(true);
+      readyTag.textContent='ready';
+      buildRuler(); render(); updateEstimate();
+      setStatus('Loaded. Set the loop, audition the wrap, then export.', 'ok');
+    })
+    .catch(err=> setStatus('Could not decode audio: '+err.message+' (try WAV or MP3)', 'err'));
+}
+function enable(on){
+  [btnLoop,btnSeam,btnStop,btnEnd,inA,inB,optCh,optQ,optSR,btnExport].forEach(el=> el.disabled=!on);
+}
+
+// ---------- peaks + waveform ----------
+function computePeaks(buf){
+  const data=buf.getChannelData(0);
+  const N=Math.min(3000, data.length);
+  const mn=new Float32Array(N), mx=new Float32Array(N), step=data.length/N;
+  for(let i=0;i<N;i++){
+    let s=Math.floor(i*step), e=Math.floor((i+1)*step); if(e<=s) e=s+1;
+    let lo=1, hi=-1;
+    for(let j=s;j<e && j<data.length;j++){ const v=data[j]; if(v<lo)lo=v; if(v>hi)hi=v; }
+    mn[i]=lo; mx[i]=hi;
+  }
+  M.peaks={mn,mx,n:N};
+}
+function drawWave(){
+  if(!M.peaks) return;
+  const w=wavewrap.clientWidth, h=wavewrap.clientHeight;
+  wave.width=w; wave.height=h;
+  const ctx=wave.getContext('2d');
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='rgba(120,215,245,.85)'; ctx.lineWidth=1;
+  const mid=h/2, amp=h*0.44, {mn,mx,n}=M.peaks;
+  ctx.beginPath();
+  for(let x=0;x<w;x++){
+    const bi=clamp(Math.floor(x/Math.max(1,w)*n),0,n-1);
+    ctx.moveTo(x+0.5, mid-mx[bi]*amp); ctx.lineTo(x+0.5, mid-mn[bi]*amp);
+  }
+  ctx.stroke();
+}
+function buildRuler(){
+  ruler.innerHTML=''; const D=M.Da; if(D<=0) return;
+  let step=5; if(D<=15) step=2; else if(D<=45) step=5; else if(D<=120) step=10; else step=30;
+  for(let t=0;t<=D+0.001;t+=step){
+    const s=document.createElement('span'); s.className='tick';
+    s.style.left=(t/D*100)+'%'; s.textContent=t+'s'; ruler.appendChild(s);
+  }
+}
+
+// ---------- render ----------
+function xOf(t){ return (t/Math.max(0.001,M.Da))*wavewrap.clientWidth; }
+function render(){
+  drawWave();
+  const w=wavewrap.clientWidth, xa=xOf(M.A), xb=xOf(M.B);
+  region.style.left=xa+'px'; region.style.width=Math.max(0,xb-xa)+'px';
+  dimL.style.left='0'; dimL.style.width=xa+'px';
+  dimR.style.left=xb+'px'; dimR.style.width=Math.max(0,w-xb)+'px';
+  whL.style.left=xa+'px'; whR.style.left=xb+'px';
+  lblL.textContent=M.A.toFixed(2); lblR.textContent=M.B.toFixed(2);
+  if(document.activeElement!==inA) inA.value=M.A.toFixed(2);
+  if(document.activeElement!==inB) inB.value=M.B.toFixed(2);
+  inLen.value=loopLen().toFixed(2)+'s';
+  updateEstimate();
+}
+
+// ---------- drag handles ----------
+let drag=null;
+function trackT(clientX){ const r=wavewrap.getBoundingClientRect(); return clamp((clientX-r.left)/r.width,0,1)*M.Da; }
+whL.addEventListener('pointerdown', e=>{ e.preventDefault(); drag='A'; whL.setPointerCapture(e.pointerId); });
+whR.addEventListener('pointerdown', e=>{ e.preventDefault(); drag='B'; whR.setPointerCapture(e.pointerId); });
+window.addEventListener('pointermove', e=>{
+  if(!drag) return;
+  const t=trackT(e.clientX);
+  if(drag==='A') M.A=clamp(t,0,M.B-0.05);
+  else M.B=clamp(t,M.A+0.05,M.Da);
+  render();
+});
+window.addEventListener('pointerup', ()=>{ if(drag){ drag=null; if(playing) restartLoop(); } });
+window.addEventListener('resize', ()=>{ if(M.buf) render(); });
+
+inA.addEventListener('change', ()=>{ M.A=clamp(parseFloat(inA.value)||0,0,M.B-0.05); render(); if(playing) restartLoop(); });
+inB.addEventListener('change', ()=>{ M.B=clamp(parseFloat(inB.value)||0,M.A+0.05,M.Da); render(); if(playing) restartLoop(); });
+btnEnd.onclick=()=>{ M.B=M.Da; render(); if(playing) restartLoop(); };
+
+// ---------- loop audition (Web Audio, sample-accurate) ----------
+let playing=false, src=null, startCtxT=0, startOff=0, raf=0;
+function playFrom(off){
+  stopPlay();
+  const ctx=actx(); if(ctx.state==='suspended') ctx.resume();
+  src=ctx.createBufferSource(); src.buffer=M.buf;
+  src.loop=true; src.loopStart=M.A; src.loopEnd=M.B;
+  src.connect(ctx.destination);
+  startOff=clamp(off,M.A,M.B-0.001); startCtxT=ctx.currentTime;
+  src.start(0, startOff);
+  playing=true; btnLoop.textContent='❚❚ Pause'; playhead.style.display='block';
+  raf=requestAnimationFrame(tick);
+}
+function restartLoop(){ if(playing) playFrom(M.A); }
+function stopPlay(){
+  if(src){ try{src.stop();}catch(e){} src.disconnect(); src=null; }
+  playing=false; btnLoop.textContent='▶ Play loop'; playhead.style.display='none';
+  cancelAnimationFrame(raf);
+}
+function curSrcTime(){
+  const L=loopLen(); if(L<=0) return M.A;
+  const elapsed=actx().currentTime-startCtxT;
+  return M.A + (((startOff-M.A)+elapsed) % L);
+}
+function tick(){
+  if(!playing) return;
+  const t=curSrcTime();
+  playhead.style.left=xOf(t)+'px';
+  clock.textContent=t.toFixed(2)+'s  ·  loop '+loopLen().toFixed(2)+'s';
+  raf=requestAnimationFrame(tick);
+}
+btnLoop.onclick=()=> playing?stopPlay():playFrom(M.A);
+btnSeam.onclick=()=> playFrom(Math.max(M.A, M.B-2));   // start ~2s before the wrap
+btnStop.onclick=stopPlay;
+
+// ---------- size estimate ----------
+function nominalKbps(){
+  const q={ '2':190,'5':130,'7':100,'8':85 }[optQ.value]||130;
+  let k=q;
+  if(optCh.value==='mono') k*=0.6;                 // mono ends up ~60% of stereo at same -q
+  const sr=parseInt(optSR.value,10);
+  if(sr===22050) k*=0.8; else if(sr===32000) k*=0.92;
+  return k;
+}
+function updateEstimate(){
+  if(!M.buf){ estMB.textContent='—'; estB64.textContent='—'; return; }
+  const bytes = nominalKbps()*1000/8 * loopLen();
+  estMB.textContent=(bytes/1048576).toFixed(2)+' MB';
+  estB64.textContent=(bytes*4/3/1048576).toFixed(2)+' MB';
+}
+[optCh,optQ,optSR].forEach(el=> el.addEventListener('change', updateEstimate));
+
+// ---------- ffmpeg.wasm (self-hosted, classic worker, UMD core — see A/V Muxer notes) ----------
+let ffmpeg=null;
+function setStatus(t,cls){ statusEl.textContent=t; statusEl.className='status'+(cls?' '+cls:''); }
+function loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=()=>rej(new Error('failed to load '+src)); document.head.appendChild(s); }); }
+async function toU8(file){ return new Uint8Array(await file.arrayBuffer()); }
+async function ensureFfmpeg(){
+  if(ffmpeg) return ffmpeg;
+  if(!window.FFmpegWASM) await loadScript(FF_DIR+'ffmpeg.js');
+  const { FFmpeg }=window.FFmpegWASM;
+  setStatus('Loading ffmpeg engine…');
+  ffmpeg=new FFmpeg();
+  ffmpeg.on('progress', ({progress})=>{ if(progress>=0&&progress<=1){ prog.classList.add('show'); progBar.style.width=Math.round(progress*100)+'%'; } });
+  const abs=f=> new URL(FF_DIR+f, location.href).href;
+  // Do NOT pass classWorkerURL — keeps a CLASSIC worker that importScripts the UMD core (the A/V Muxer fix).
+  await ffmpeg.load({ coreURL: abs('ffmpeg-core.js'), wasmURL: abs('ffmpeg-core.wasm') });
+  return ffmpeg;
+}
+function audExt(name){ const m=/\.([a-z0-9]+)$/i.exec(name||''); return m?m[1].toLowerCase():'mp3'; }
+
+// chunked bytes -> base64 (raw, no data-URI prefix — matches _AMBIENT_MP3)
+function bytesToB64(u8){
+  let bin='', CH=0x8000;
+  for(let i=0;i<u8.length;i+=CH) bin+=String.fromCharCode.apply(null, u8.subarray(i,i+CH));
+  return btoa(bin);
+}
+let _lastB64='', _lastName='';
+
+btnExport.onclick=async ()=>{
+  if(location.protocol==='file:'){ setStatus('Export needs localhost — launch with "Run Audio Looper.bat".','err'); $('fileWarn').classList.remove('hide'); return; }
+  if(!M.file){ setStatus('Load an audio file first.','err'); return; }
+  if(loopLen()<0.1){ setStatus('Loop is too short — spread the in/out points.','err'); return; }
+  stopPlay();
+  btnExport.disabled=true; resultEl.classList.remove('show'); prog.classList.add('show'); progBar.style.width='0%';
+  try{
+    const ff=await ensureFfmpeg();
+    setStatus('Writing input…');
+    const ext=audExt(M.file.name), inName='in.'+ext;
+    await ff.writeFile(inName, await toU8(M.file));
+
+    // sample-accurate trim via atrim (faithful to the audition), then libmp3lame VBR
+    const A=Math.max(0,M.A).toFixed(3), B=Math.min(M.Da,M.B).toFixed(3);
+    const af='atrim='+A+':'+B+',asetpts=PTS-STARTPTS';
+    const args=['-i',inName,'-af',af,'-c:a','libmp3lame','-q:a',optQ.value];
+    if(optCh.value==='mono') args.push('-ac','1');
+    const sr=parseInt(optSR.value,10); if(sr) args.push('-ar',String(sr));
+    args.push('-map_metadata','-1','out.mp3');   // strip tags -> smaller embed
+
+    setStatus('Encoding (libmp3lame '+optQ.options[optQ.selectedIndex].text+')…');
+    await ff.exec(args);
+
+    const data=await ff.readFile('out.mp3');
+    const u8=new Uint8Array(data.buffer);
+    const blob=new Blob([u8],{type:'audio/mpeg'});
+    const url=URL.createObjectURL(blob);
+    _lastName=(M.file.name.replace(/\.[^.]+$/,'')||'loop')+'_loop.mp3';
+    _lastB64=bytesToB64(u8);
+
+    outAudio.src=url;
+    dlLink.href=url; dlLink.download=_lastName; dlLink.textContent='⬇ Download '+_lastName;
+    outMeta.innerHTML='File <b>'+(blob.size/1048576).toFixed(2)+' MB</b> · base64 embed <b>'+(_lastB64.length/1048576).toFixed(2)+' MB</b> ('+_lastB64.length.toLocaleString()+' chars) · loop '+loopLen().toFixed(2)+'s'
+      + (M.file.size? ' · was '+(M.file.size/1048576).toFixed(2)+' MB ('+Math.round((1-blob.size/M.file.size)*100)+'% smaller)':'');
+    resultEl.classList.add('show');
+    setStatus('Done ✓  Audition the looping player above (it loops), then download or copy.', 'ok');
+    progBar.style.width='100%';
+  }catch(err){
+    console.error(err);
+    setStatus('Export failed: '+(err&&err.message?err.message:err), 'err');
+  }finally{
+    btnExport.disabled=false;
+    setTimeout(()=> prog.classList.remove('show'), 1200);
+  }
+};
+
+btnCopyB64.onclick=async ()=>{
+  if(!_lastB64) return;
+  try{ await navigator.clipboard.writeText(_lastB64); btnCopyB64.textContent='✓ Copied ('+(_lastB64.length/1048576).toFixed(1)+' MB)'; }
+  catch(e){ btnCopyB64.textContent='✗ Copy blocked — use .txt'; }
+  setTimeout(()=> btnCopyB64.textContent='⧉ Copy base64 (for _AMBIENT_MP3)', 2500);
+};
+btnDlB64.onclick=()=>{
+  if(!_lastB64) return;
+  const b=new Blob([_lastB64],{type:'text/plain'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(b);
+  a.download=_lastName.replace(/\.mp3$/,'')+'_base64.txt'; a.click();
+};
+</script>
+</body>
+</html>
