@@ -503,6 +503,17 @@
   .btn-modal.secondary { background: var(--stone3); color: var(--parchment2); border: 1px solid #3a3520; box-shadow: 0 3px 0 #0a0a08; }
   #rules-modal .btn-modal.secondary { background: #423d28; border: 1px solid #5a4f30; box-shadow: 0 3px 0 #1a1610; }
   #rules-modal .btn-modal.secondary:hover { background: #524a32; }
+  /* v87 (Heather 2026-12-07): Close sits flush in the bottom-right corner and stays there while the manual scrolls.
+     The rail is the modal's last child, sticky to the bottom of the content box (28px above the border); the button
+     hangs the 28px padding below it, into the corner, and right:-18px cancels the side padding. The rail's own height
+     leaves room so the button never covers the last line at the end of the manual. */
+  #rules-modal .rtfm-close-wrap { position: sticky; bottom: 0; height: 26px; z-index: 3; pointer-events: none; }
+  #rules-modal .btn-modal.rtfm-close { position: absolute; right: -18px; bottom: -28px; margin: 0; padding: 3px; font-size: 0.68rem;
+    letter-spacing: 0.06em; font-weight: bold; border-radius: 4px 0 4px 0; box-shadow: none; pointer-events: auto;
+    background: var(--gold); color: var(--stone); border: 1px solid var(--gold); }
+  /* v88: the button is drawn small, but the tap area reaches 14px up and left of it */
+  #rules-modal .rtfm-close::before { content: ''; position: absolute; top: -14px; left: -14px; right: 0; bottom: 0; }
+  #rules-modal .btn-modal.rtfm-close:hover { transform: none; background: var(--gold2); border-color: var(--gold2); }
   .btn-modal.secondary:hover { background: #333020; }
   /* Early-exit modal buttons: min-width:0 lets flex:1 equalize widths on narrow screens (v76 phase2). */
   #early-exit-overlay .btn-modal { min-width: 0; }
@@ -520,6 +531,26 @@
      (1.8s) only after the wheel has rested 450ms, so nothing flickers mid-roll. */
   #mode-select-box h2.ms-title { font-size: clamp(1.3rem, 6.4vw, 1.6rem); letter-spacing: 0.04em; margin-bottom: 0; white-space: nowrap; }
   .ms-title .ms-cap { font-size: 1.18em; }
+  /* v87 (Heather 2026-12-07): green fireplace behind the title, after the Eternal Lich's hand-fire. A low-res canvas
+     fire that rises and flickers in place (no sideways drift). .ms-px = chunky pixels, .ms-soft = blurred glow. */
+  .ms-title-wrap { position: relative; }
+  #ms-fire { position: absolute; left: -18px; bottom: 4px; width: calc(100% + 36px); height: 70px; pointer-events: none; z-index: 0;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); }
+  #ms-fire.ms-px { image-rendering: pixelated; }
+  #ms-fire.ms-soft { filter: blur(2px); }
+  #ms-fire.ms-off { display: none; }
+  #mode-select-box h2.ms-title { position: relative; z-index: 1; text-shadow: 0 0 3px #000, 0 0 9px #000, 0 2px 3px #000; }
+  /* v87: step arrows left of the wheel, styled like Swarm's word-list pager. They pulse (Play Again's glow) until the
+     player first moves the wheel or locks a mode. Centred with flex, not translateY(-50%): the locked-mode shake
+     animates transform, which would drop the column by half its height. */
+  .ms-arrows { position: absolute; left: 0; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; z-index: 1; pointer-events: none; }
+  .ms-arrows .ms-arrow { pointer-events: auto; }
+  .ms-arrow { font-family: inherit; font-size: 0.85rem; line-height: 1; font-weight: 700; color: var(--parchment); background: #4a4028; border: 1px solid var(--gold); border-radius: 3px; cursor: pointer; padding: 4px 7px; }
+  .ms-arrow:hover { background: #5c5033; }
+  .ms-arrows.pulse .ms-arrow { animation: play-again-glow 2.4s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) { .ms-arrows.pulse .ms-arrow { animation: none; box-shadow: 0 0 6px rgba(240,208,128,0.85), 0 0 18px rgba(240,208,128,0.45); } }
+  .ms-diff-head { font-family: 'IM Fell English', serif; color: var(--parchment2); font-size: var(--ms-dh, 0.85rem); line-height: 1.25; text-align: center; margin-top: 0.9em; }
+  .ms-snap .ms-fade { transition: none !important; }
   .ms-wheel-row { position: relative; height: 118px; }
   .ms-wheel { position: absolute; left: 36px; right: 36px; top: 0; bottom: 0; overflow: hidden; cursor: grab; touch-action: none; outline: none; user-select: none; -webkit-user-select: none;
     -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent); }
@@ -528,16 +559,13 @@
   .ms-item { position: absolute; left: 0; right: 0; top: 50%; height: 36px; margin-top: -18px; display: flex; align-items: center; justify-content: center;
     font-family: 'Cinzel', serif; font-size: 1.65rem; color: var(--gold2); white-space: nowrap; pointer-events: none; transition: transform 0.3s ease, opacity 0.3s ease; }
   .ms-item.ms-soon { color: #8a8070; }
-  .ms-item.ms-ph { font-family: 'IM Fell English', serif; font-style: italic; font-size: 1.08rem; color: var(--parchment2); animation: ms-breathe 2.4s ease-in-out infinite; }
-  .ms-item.ms-ph.ms-gone { transition: transform 0.3s ease, opacity 0.18s ease; }
-  @keyframes ms-breathe { 50% { color: #8a8070; } }
   .ms-lockwrap { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
   .ms-lock { background: none; border: 0; padding: 4px; width: 32px; height: 32px; cursor: pointer; transition: opacity 0.3s; }
   .ms-lock svg { width: 20px; height: 18px; display: block; margin: auto; }
   .ms-lock.off { opacity: 0.3; }
   .ms-lock.on { opacity: 1; }
   .ms-lock:disabled { opacity: 0.1; cursor: default; }
-  .ms-desc { font-family: 'IM Fell English', serif; font-style: italic; color: var(--parchment2); font-size: 0.98rem; min-height: 1.3em; text-align: center; margin-top: 2px; }
+  .ms-desc { font-family: 'IM Fell English', serif; color: var(--parchment2); font-size: 1.3rem; min-height: 1.3em; text-align: center; margin-top: 2px; margin-bottom: 0.6em; }
   .ms-fade { transition: opacity 1.8s ease; }
   .ms-fade.ms-hid { opacity: 0 !important; transition: opacity 0.15s; pointer-events: none; }
   .ms-rail-row { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 12px; }
@@ -552,13 +580,14 @@
   .ms-pip.sel.ms-tut .ms-dot { background: #9a6fd8; border-color: #c9a8ff; box-shadow: 0 0 10px rgba(154,111,216,0.75); }
   .ms-pip.sel .ms-lbl { color: var(--parchment); }
   .ms-rail.ms-locked .ms-pip { cursor: not-allowed; }
-  .ms-note { font-family: 'IM Fell English', serif; font-style: italic; font-size: 0.8rem; color: #8a8070; min-height: 1.25em; text-align: center; margin-top: 6px; }
+  .ms-note { font-family: 'IM Fell English', serif; font-style: italic; font-size: 0.8rem; color: #8a8070; text-align: center; margin-top: 6px; display: grid; }
+  /* v87: every possible note is stacked in one grid cell and only the current one shows, so the box is always as tall as
+     the longest note and the tiles below never jump. */
+  .ms-note > span { grid-area: 1 / 1; visibility: hidden; }
+  .ms-note > span.on { visibility: visible; }
   #difficulty-tiles .diff-tile { transition: transform 0.12s, opacity var(--ms-dur, 1.8s), filter var(--ms-dur, 1.8s); }
   #difficulty-tiles .diff-tile.ms-dim { opacity: 0.3; filter: grayscale(0.5); cursor: not-allowed; }
   #difficulty-tiles .diff-tile.ms-dim:hover { transform: none; }
-  /* 20261107: How to Play + Top Scores are unavailable (dimmed, tap nudges the wheel) until a playable mode is centered. */
-  #ms-howto, #mode-scores-toggle { transition: opacity var(--ms-dur, 1.8s), filter var(--ms-dur, 1.8s); }
-  #ms-howto.ms-dim, #mode-scores-toggle.ms-dim { opacity: 0.3; filter: grayscale(0.5); cursor: not-allowed; }
   /* RTFM mode-specific copy: #rules-modal[data-mode] shows only the matching span. */
   #rules-modal[data-mode="swarm"] .rtfm-arr, #rules-modal[data-mode="array"] .rtfm-swm { display: none; }
   #rules-modal .rtfm-sub { font-style: italic; color: var(--parchment2); margin-top: -2px; }
@@ -967,14 +996,15 @@
 </head>
 <body>
 
-<!-- ===== DEMO watermark (demo only): single fixed "DEMO", upper-centre (10px left of centre),
-     tilted. pointer-events:none so it never blocks a tap. ===== -->
-<div id="demo-wm" aria-hidden="true">DEMO</div>
+<!-- ===== DEMO watermark (demo only): single fixed "3-level demo" (shown in caps), upper-centre (10px left of centre),
+     tilted. pointer-events:none so it never blocks a tap. v18demo (Heather 2026-12-08, from _watermark_mockup.html):
+     18px, -6deg; top 15px = 6px + the 9px the tilt lifts its right end (half the 160px width x sin 6deg). ===== -->
+<div id="demo-wm" aria-hidden="true">3-level demo</div>
 <style>
-  #demo-wm { position:fixed; top:6px; left:50%; z-index:1000; pointer-events:none;
-    transform:translateX(calc(-50% - 10px)) rotate(-12deg); transform-origin:center top;
+  #demo-wm { position:fixed; top:15px; left:50%; z-index:1000; pointer-events:none;
+    transform:translateX(calc(-50% - 10px)) rotate(-6deg); transform-origin:center top;
     color:#c62828; opacity:0.35; font-family:"Arial Black","Arial",sans-serif; font-weight:900;
-    font-size:38px; letter-spacing:0.06em; text-transform:uppercase; white-space:nowrap; user-select:none; }
+    font-size:18px; letter-spacing:0.06em; text-transform:uppercase; white-space:nowrap; user-select:none; }
 </style>
 
 <div class="title-row">
@@ -988,7 +1018,7 @@
         <path d="M 12.5,0 49.968082,50 87.5,0 Z"/>
       </g></svg>
     </button>
-    <button class="btn-rtfm" id="btn-rtfm">RTFM</button>
+    <button class="btn-rtfm" id="btn-rtfm" title="How to Play">Help (RTFM)</button>
   </div>
 </div>
 
@@ -1189,13 +1219,12 @@
 <!-- MODE SELECT OVERLAY -->
 <div class="modal-overlay" id="mode-select-overlay">
   <div class="modal" id="mode-select-box" style="max-width:360px;padding-bottom:14px">
-    <h2 class="ms-title"><span class="ms-cap">L</span>ETTERS &amp; <span class="ms-cap">L</span>ICHES</h2>
-    <!-- v83: looping mode rolodex. Opens on "Roll to select play mode" unless a mode is locked. -->
+    <div class="ms-title-wrap"><canvas id="ms-fire" aria-hidden="true"></canvas><h2 class="ms-title"><span class="ms-cap">L</span>ETTERS &amp; <span class="ms-cap">L</span>ICHES</h2></div>
+    <!-- v83 looping mode rolodex. v88: opens on the mode played last, else Swarm (the mode lock is gone). -->
     <div class="ms-wheel-row">
       <div class="ms-wheel" id="ms-wheel" tabindex="0" role="listbox" aria-label="Play mode (roll to choose)">
-        <div class="ms-item ms-ph" id="ms-ph">Roll to select play mode</div>
       </div>
-      <div class="ms-lockwrap ms-fade ms-hid" id="ms-mode-lockwrap"><button type="button" class="ms-lock off" id="ms-mode-lock" onclick="_msToggleModeLock()" aria-label="Lock this mode for future visits"></button></div>
+      <div class="ms-arrows" id="ms-arrows"><button type="button" class="ms-arrow" onclick="_msStep(-1)" aria-label="Previous mode">▲</button><button type="button" class="ms-arrow" onclick="_msStep(1)" aria-label="Next mode">▼</button></div>
     </div>
     <div class="ms-desc ms-fade ms-hid" id="ms-desc"></div>
     <!-- v83: start rail (Tutorial / Depth 1 / Depth 3), one lock, per mode. -->
@@ -1212,12 +1241,13 @@
       <div class="ms-note" id="ms-note"></div>
     </div>
     <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
+      <div class="ms-diff-head" id="ms-diff-head">Select a difficulty level to enter the dungeon.</div>
       <div id="difficulty-tiles" style="display:flex;gap:6px;justify-content:center;margin:0 -10px">
         <div class="diff-tile" id="btn-casual" onclick="handleModeSelect('casual')" role="button" tabindex="0" aria-label="Casual"></div>
         <div class="diff-tile" id="btn-standard" onclick="handleModeSelect('standard')" role="button" tabindex="0" aria-label="Standard"></div>
         <div class="diff-tile" id="btn-hard" onclick="handleModeSelect('hard')" role="button" tabindex="0" aria-label="Hard"></div>
       </div>
-      <button class="btn-rtfm" id="ms-howto" onclick="_msOpenRules()" style="width:50%;align-self:center;text-align:center;padding:8px;font-size:0.72rem">How to Play</button>
+      <button class="btn-rtfm" id="ms-howto" onclick="_msOpenRules()" style="width:50%;align-self:center;text-align:center;padding:8px;font-size:0.72rem;line-height:1.45">How to Play<br><span id="ms-howto-mode">Swarm Mode</span></button>
     </div>
     <div id="mode-scores-section" style="margin-top:7px">
       <button type="button" id="mode-scores-toggle" class="collapse-header" onclick="toggleModeScores()" aria-expanded="false" style="width:80%;margin-left:auto;margin-right:auto">
@@ -1317,13 +1347,13 @@
 <!-- RULES MODAL -->
 <div class="modal-overlay hidden" id="rules-overlay">
   <div class="modal" id="rules-modal">
-    <h2>Letters &amp; Liches — How to Play</h2>
+    <h2>Letters &amp; Liches<br>How to Play <span id="rtfm-mode"></span></h2>
 
     <h3>Goal</h3>
     <p>Descend through 7 dungeon floors, slay monsters, grab loot, and defeat the bosses. After each boss falls, you have the chance to sneak out with your life — or push deeper for greater glory.</p>
 
     <h3>Movement</h3>
-    <p>Click any adjacent highlighted room from your hero's position to move into it. You cannot move until your current encounter is resolved.</p>
+    <p>You can move into any available adjacent room from your hero's position. Available rooms do not include cave-in rooms, which are shown when you enter the depth, or already-visited rooms. You cannot move until your current encounter is resolved.</p>
 
     <h3>Combat</h3>
     <p>Select tiles to spell a word and press <span class="rtfm-swm"><strong>Charge</strong> and then </span><strong>Strike!</strong> (or Enter). Each monster requires a minimum word length. <span class="rtfm-nodec">Spelling the minimum kills <span class="rtfm-swm">with three words</span><span class="rtfm-arr">in two hits; one letter longer kills in one</span>. Bosses have higher HP and require more hits. Too-short words cost 1 HP per missing letter.</span><span class="rtfm-dec">One or more letters will be shown to help you guess the hidden word. Guessing within five attempts kills in one hit; failing requires a fresh hidden word to decode and costs you 1–3 HP if you have not uncovered enough letters. Bosses have higher HP and require more rounds, unless you guess on the first attempt. Correct letters in your guesses slowly chip away at the enemy's HP, and it is possible to land a killing blow without a solved word. Some letters are in the word somewhere and display with a blue border. Purchases (2 max) and depth 3-4 bosses provide them.</span></p>
@@ -1366,7 +1396,7 @@
     <p style="font-size:0.75rem;color:var(--parchment2);font-style:italic"><span style="color:var(--gold)">♦</span> Casual mode awards half XP across non-achievement actions.</p>
 
     <h3>♦ Casual · ♦♦ Standard · ♦♦♦ Hard</h3>
-    <p>All three modes share the same 7-depth dungeon. <span class="rtfm-nodec"><strong>Casual</strong> starts with 10 tiles, awards half XP, and has no word timer — ideal for learning the ropes. <strong>Standard</strong> is the full experience: 8 starting tiles, full XP, no timer. <strong>Hard</strong> adds a per-strike countdown to all fights where tiles reshuffle if you time out. Lose 1 HP if you run out of time on a 3 or 4-letter monster, and HP loss for tougher fights hit as if you spelled a 3-letter word.</span><span class="rtfm-dec"><strong>Casual</strong> starts with two set letters, awards half XP, and has no word timer — ideal for learning the ropes. <strong>Standard</strong> is the full experience: one set letter to start, full XP, no timer. <strong>Hard</strong> adds a per-strike countdown to all fights where a new word is shuffled in if you time out and you take damage of 1–3 HP depending on the progress you made in decoding the word. Lose 1 HP if you run out of time but have uncovered most of the word, and more the further you are from a solution.</span> Strike fast for a quick-solve XP bonus (+1 XP per 5 seconds remaining). Timer limits: <span style="color:var(--gold);font-size:0.78rem">3→35s · 4→60s · 5→75s · 6→90s · 7→2m · 8→3m · 9→4m</span>. Bar turns yellow below 50%, red below 25%.</p>
+    <p>All difficulties experience a 7-depth dungeon. <span class="rtfm-nodec"><strong>Casual</strong> starts with 10 tiles, awards half XP, and has no word timer — ideal for learning the ropes. <strong>Standard</strong> is the full experience: 8 starting tiles, full XP, no timer. <strong>Hard</strong> adds a per-strike countdown to all fights where tiles reshuffle if you time out. Lose 1 HP if you run out of time on a 3 or 4-letter monster, and HP loss for tougher fights hit as if you spelled a 3-letter word.</span><span class="rtfm-dec"><strong>Casual</strong> starts with two set letters, awards half XP, and has no word timer — ideal for learning the ropes. <strong>Standard</strong> is the full experience: one set letter to start, full XP, no timer. <strong>Hard</strong> adds a per-strike countdown to all fights where a new word is shuffled in if you time out and you take damage of 1–3 HP depending on the progress you made in decoding the word. Lose 1 HP if you run out of time but have uncovered most of the word, and more the further you are from a solution.</span> Strike fast for a quick-solve XP bonus (+1 XP per 5 seconds remaining). Timer limits: <span style="color:var(--gold);font-size:0.78rem">3→35s · 4→60s · 5→75s · 6→90s · 7→2m · 8→3m · 9→4m</span>. Bar turns yellow below 50%, red below 25%.</p>
 
         <h3>Monsters</h3>
     <table class="scores-table" id="rtfm-monsters-table" style="margin:6px 0">
@@ -1408,7 +1438,7 @@
     <h3>Dictionary</h3>
     <p>All word-checking happens on your device, so play works fully offline. Words are first validated against a small curated list of common words, then a larger in-game dictionary is checked if not found. Words the game doesn't already recognize — words only, nothing about you or your game — are reported back so the curated list and larger dictionary can be continuously improved.</p>
 
-        <button class="btn-modal secondary" onclick="closeRules()">✕ Close</button>
+    <div class="rtfm-close-wrap"><button class="btn-modal secondary rtfm-close" onclick="closeRules()">Close</button></div>
   </div>
 </div>
 
@@ -1816,7 +1846,6 @@ function setModeScoresOpen(open) {
 function toggleModeScores() {
   const body = document.getElementById('mode-select-leaderboard');
   if (!body) return;
-  if (!MS_PLAYABLE(_msCurrent())) { _msNudge(); return; } // 20261107: unavailable until a mode is chosen
   setModeScoresOpen(body.classList.contains('hidden'));
 }
 
@@ -2410,10 +2439,10 @@ let _shortcutToDepth3 = false;
 
 // ===================== MODE SELECT (v83) =====================
 // Looping rolodex (Array / Swarm / Decode) + start rail (Tutorial / Depth 1 / Depth 3).
-// Saved in localStorage under MS_KEY as { modeLock, modes:{ array:{nudge,start,lock}, swarm:{...} } }:
-//   modeLock — a locked mode skips the "Roll to select" prompt and the wheel won't roll; null = re-pick every visit.
-//   nudge    — true until that mode's tutorial is finished OR the player unlocks out of it. While true the
-//              rail sits on Tutorial, locked. Once false, Tutorial can still be picked but never locked again.
+// Saved in localStorage under MS_KEY as { last, rolled, modes:{ array:{nudge,start,lock}, swarm:{...} } }:
+//   (v88: the mode lock is gone; a v87 save's modeLock is dropped at load.)
+//   nudge    — true until that mode's tutorial is finished OR the player first picks another start point
+//              (v88; was the lock tap). While true the rail opens on Tutorial, unlocked. Tutorial is never lockable.
 //   start    — 'tut' | 'd1' | 'd3'. Unlocked rails reset each visit (Tutorial while nudging, else Depth 1).
 //   lock     — locks Depth 1 / Depth 3 for future visits.
 // Pre-v83 keys (hexeh_tutorial_complete / _override) are dropped — launch is a fresh start for everyone.
@@ -2426,18 +2455,21 @@ const MS_INFO = {
 };
 function MS_PLAYABLE(m) { return m === 'array' || m === 'swarm' || m === 'decode'; } // DECODE SHELL TOUCH (Decode_02)
 function _modeName(m) { return (MS_INFO[m] && MS_INFO[m].name) || ''; }
-function _msFreshMode() { return { nudge: true, start: 'tut', lock: true }; }
+function _msFreshMode() { return { nudge: true, start: 'tut', lock: false }; }   // v88: Tutorial no longer locked on
 function _msLoad() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(MS_KEY)); } catch (_) {}
   if (!d || typeof d !== 'object') d = {};
-  if (!MS_PLAYABLE(d.modeLock)) d.modeLock = null;
+  delete d.modeLock;   // v88: mode lock removed; drop any v87 save's lock so nobody is stuck on a mode
+  if (!MS_PLAYABLE(d.last)) d.last = null;   // v87: the mode played last; the next visit opens on it
+  d.rolled = !!d.rolled;                    // v87: wheel moved (or a mode locked) once, so the arrows stop pulsing
   if (!d.modes || typeof d.modes !== 'object') d.modes = {};
   for (const m of ['array', 'swarm', 'decode']) {   // DECODE SHELL TOUCH (Decode_10): Decode has a tutorial now
     const s = d.modes[m];
     if (!s || typeof s !== 'object') { d.modes[m] = _msFreshMode(); continue; }
     s.nudge = !!s.nudge; s.lock = !!s.lock;
-    if (s.nudge) { s.start = 'tut'; s.lock = true; }
+    if (s.nudge) s.start = 'tut';
+    if (s.start === 'tut') s.lock = false;   // v88: Tutorial is never locked
     else if (s.start !== 'd1' && s.start !== 'd3' && s.start !== 'tut') s.start = 'd1';
   }
   // DECODE SHELL TOUCH: modes.decode.order = the locked alphabet order ('abc' | 'qwerty'), set from the
@@ -2465,14 +2497,13 @@ function _setModeLabels(m) {
 
 // ---- Wheel ----
 // Items live at integer "virtual" slots v (label = MS_MODES[v mod 3]) so the roll loops forever in both
-// directions. While the prompt is up, _msPos sits at .5 (between Array and Swarm) and each side is pushed
-// half a row out, so Array shows above and Swarm below. The first roll drops the prompt for the visit.
+// directions. v87: there is no prompt any more; a mode is always centred.
 const MS_ROW_PX = 36;
 const _msEls = new Map();
-let _msPos = 0.5, _msPh = true, _msSettleT = null, _msCleanT = null;
+let _msPos = 1, _msSettleT = null, _msCleanT = null;
 function _msMod(a, n) { return ((a % n) + n) % n; }
-function _msOff(v) { let o = v - _msPos; if (_msPh) o += v < _msPos ? -0.5 : 0.5; return o; }
-function _msCurrent() { return _msPh ? null : MS_MODES[_msMod(_msPos, MS_MODES.length)]; }
+function _msOff(v) { return v - _msPos; }
+function _msCurrent() { return MS_MODES[_msMod(_msPos, MS_MODES.length)]; }
 function _msPlace(el, o) {
   const a = Math.abs(o);
   el.style.transform = `translateY(${o * MS_ROW_PX}px) scale(${a < 0.01 ? 1 : 0.55})`;
@@ -2501,33 +2532,33 @@ function _msClean() {
   clearTimeout(_msCleanT);
   _msCleanT = setTimeout(() => _msEls.forEach((el, v) => { if (Math.abs(_msOff(v)) > 2.5) { el.remove(); _msEls.delete(v); } }), 400);
 }
-function _msHideOpts() { ['ms-desc', 'ms-start', 'ms-mode-lockwrap'].forEach(id => document.getElementById(id).classList.add('ms-hid')); }
+function _msHideOpts() { ['ms-desc', 'ms-start'].forEach(id => document.getElementById(id).classList.add('ms-hid')); }
+// v87: arrows pulse until the player first moves the wheel (stored, so it never comes back). v88: no mode lock to dim them.
+function _msArrowState() {
+  const a = document.getElementById('ms-arrows'); if (!a) return;
+  a.classList.toggle('pulse', !_ms.rolled);
+}
+// v88 rail notes (Heather 2026-12-08). A locked depth keeps "Locked for future runs."
+function _msNoteText(m, s) {
+  if (s.start === 'tut') return 'Start Depth 1 Tutorial adventure (Casual only).';
+  if (s.lock) return 'Locked for future runs.';
+  return s.start === 'd3' ? 'Start your adventure on the third level.' : 'Start your adventure on the first level.';
+}
+function _msNoteSet(text) {
+  const el = document.getElementById('ms-note'); if (!el) return;
+  const all = new Set([text]);
+  MS_MODES.forEach(mm => ['tut1', 'tut0', 'd1', 'd3', 'lk'].forEach(k => all.add(_msNoteText(mm,
+    k === 'tut1' ? { start: 'tut', nudge: true } : k === 'tut0' ? { start: 'tut', nudge: false } : { start: k === 'lk' ? 'd1' : k, lock: k === 'lk' }))));
+  el.innerHTML = [...all].map(t => `<span${t === text ? ' class="on"' : ''}>${t}</span>`).join('');
+}
 function _msShake(el) { if (!el) return; el.classList.remove('ms-shake'); void el.offsetWidth; el.classList.add('ms-shake'); }
 function _msStep(d) {
-  if (_ms.modeLock) {
-    _msShake(document.getElementById('ms-wheel'));
-    _msShake(document.getElementById('ms-mode-lock'));
-    return;
-  }
-  const np = _msPh ? (d < 0 ? Math.floor(_msPos) : Math.ceil(_msPos)) : _msPos + d;
-  _msEnsure(np);
-  if (_msPh) {
-    _msPh = false;
-    const ph = document.getElementById('ms-ph');
-    ph.classList.add('ms-gone');
-    ph.style.transform = `translateY(${d < 0 ? MS_ROW_PX : -MS_ROW_PX}px) scale(0.8)`;
-    ph.style.opacity = '0';
-  }
-  _msPos = np;
+  _msPos += d;
+  _msEnsure(_msPos);
+  if (!_ms.rolled) { _ms.rolled = true; _msSave(); _msArrowState(); }
   _msLayout(); _msClean(); _msHideOpts();
   clearTimeout(_msSettleT);
   _msSettleT = setTimeout(() => _msRender('settle'), 450);
-}
-// A tile tapped with no playable mode centered: shake the wheel + restart the prompt's pulse.
-function _msNudge() {
-  _msShake(document.getElementById('ms-wheel'));
-  const ph = document.getElementById('ms-ph');
-  if (_msPh && ph) { ph.style.animation = 'none'; void ph.offsetWidth; ph.style.animation = ''; }
 }
 
 // kind: 'visit' (modal just opened — tiles snap), 'settle' (wheel rested — 1.8s fade), 'direct' (rail/lock tap — 0.5s)
@@ -2540,23 +2571,16 @@ function _msRender(kind) {
   const tiles = ['btn-casual', 'btn-standard', 'btn-hard'].map(id => document.getElementById(id));
   const dim = (t, on) => { if (!t) return; t.classList.toggle('ms-dim', on); t.setAttribute('aria-disabled', on ? 'true' : 'false'); };
   // 20261107: How to Play + Top Scores follow mode availability (not the rail); an open board collapses when it goes unavailable.
-  { const off = !MS_PLAYABLE(m);
-    ['ms-howto', 'mode-scores-toggle'].forEach(id => { const el = document.getElementById(id); if (el) { el.style.setProperty('--ms-dur', _dur); dim(el, off); } });
-    if (off) setModeScoresOpen(false);
-    _refreshModeScores(m); }
+  _refreshModeScores(m);
+  _msArrowState();
+  { const hm = document.getElementById('ms-howto-mode'); if (hm) hm.textContent = _modeName(m) + ' Mode'; }
   const desc = document.getElementById('ms-desc');
   _setModeLabels(m);
-  if (!m) { desc.textContent = ''; _msHideOpts(); tiles.forEach(t => dim(t, true)); return; }
   desc.textContent = MS_INFO[m].desc;
   desc.classList.remove('ms-hid');
-  const startEl = document.getElementById('ms-start'), lockWrap = document.getElementById('ms-mode-lockwrap');
-  if (!MS_PLAYABLE(m)) { startEl.classList.add('ms-hid'); lockWrap.classList.add('ms-hid'); tiles.forEach(t => dim(t, true)); return; }
+  const startEl = document.getElementById('ms-start');
+  if (!MS_PLAYABLE(m)) { startEl.classList.add('ms-hid'); tiles.forEach(t => dim(t, true)); return; }
   setSelectedGameMode(m);
-  const ml = document.getElementById('ms-mode-lock'), mOn = _ms.modeLock === m;
-  ml.innerHTML = _msLockSvg(mOn);
-  ml.className = 'ms-lock ' + (mOn ? 'on' : 'off');
-  ml.setAttribute('aria-pressed', mOn ? 'true' : 'false');
-  lockWrap.classList.remove('ms-hid');
   const s = _ms.modes[m];
   document.getElementById('ms-rail').classList.remove('ms-notut'); // DECODE SHELL TOUCH (Decode_10): every mode has a Tutorial stop
   document.querySelectorAll('#ms-rail .ms-pip').forEach(b => {
@@ -2566,31 +2590,23 @@ function _msRender(kind) {
   });
   document.getElementById('ms-rail').classList.toggle('ms-locked', s.lock);
   const sl = document.getElementById('ms-start-lock');
-  const tutReplay = s.start === 'tut' && !s.nudge; // Tutorial can't be locked on once the nudge is over
   sl.innerHTML = _msLockSvg(s.lock);
   sl.className = 'ms-lock ' + (s.lock ? 'on' : 'off');
-  sl.disabled = tutReplay;
+  sl.disabled = s.start === 'tut';   // v88: Tutorial is never lockable
   sl.setAttribute('aria-pressed', s.lock ? 'true' : 'false');
-  document.getElementById('ms-note').textContent =
-    s.start === 'tut' ? (s.nudge ? 'Locked until you finish the tutorial' : 'Replaying the tutorial')
-                      : (s.lock ? 'Locked for future runs' : '');
+  _msNoteSet(_msNoteText(m, s));
   startEl.classList.remove('ms-hid');
   dim(tiles[0], false);
   dim(tiles[1], s.start === 'tut'); // the tutorial runs on Casual
   dim(tiles[2], s.start === 'tut');
 }
 
-function _msToggleModeLock() {
-  const m = _msCurrent();
-  if (!MS_PLAYABLE(m)) return;
-  _ms.modeLock = _ms.modeLock === m ? null : m;
-  _msSave(); _msRender('direct');
-}
 function _msPickStart(v) {
   const m = _msCurrent();
   if (!MS_PLAYABLE(m)) return;
   const s = _ms.modes[m];
   if (s.lock) { _msShake(document.getElementById('ms-rail-row')); return; }
+  if (s.nudge && v !== 'tut') s.nudge = false;   // v88: the first pick of another start point skips this mode's tutorial for good
   s.start = v;
   _msSave(); _msRender('direct');
 }
@@ -2598,12 +2614,8 @@ function _msToggleStartLock() {
   const m = _msCurrent();
   if (!MS_PLAYABLE(m)) return;
   const s = _ms.modes[m];
-  if (s.start === 'tut') {
-    if (!s.nudge) return;                      // replaying: Tutorial can't be locked on
-    s.nudge = false; s.start = 'd1'; s.lock = false; // unlocking out of the nudge → Depth 1, unlocked
-  } else {
-    s.lock = !s.lock;
-  }
+  if (s.start === 'tut') return;   // v88: Tutorial is never lockable (the lock was the skip until v87)
+  s.lock = !s.lock;
   _msSave(); _msRender('direct');
 }
 
@@ -2640,6 +2652,98 @@ function _msToggleStartLock() {
   });
 })();
 
+// ===== INTRO FIRE (v87, Heather 2026-12-07) =====
+// Green fireplace behind the title, after the Eternal Lich's hand-fire. A classic cellular fire: heat seeds the bottom row
+// and rises, each cell spreading up-left / up / up-right with equal odds (so it flickers in place, never drifts sideways)
+// and cooling as it climbs. Column heat wanders slowly for tongues of flame; a few sparks rise. ~30fps, only while the start
+// screen is showing. Reduced motion: one settled frame, no loop. MS_FIRE.style: 'px' (4px cells) | 'soft' (2px + blur) | 'off'.
+var MS_FIRE = { style: 'soft' };
+var _msFireReset = function () {};
+(function _msFire() {
+  const cv = document.getElementById('ms-fire'); if (!cv || !cv.getContext) return;
+  const ctx = cv.getContext('2d');
+  const MAXI = 36;
+  const STOPS = [[0, 16, 34, 8, 0], [0.12, 24, 60, 12, 0.3], [0.3, 40, 110, 16, 0.7], [0.5, 80, 180, 26, 0.88],
+                 [0.7, 128, 222, 48, 0.95], [0.86, 190, 244, 100, 1], [1, 236, 255, 178, 1]];
+  const pal = [];
+  for (let i = 0; i <= MAXI; i++) {
+    const u = i / MAXI; let k = 0; while (k < STOPS.length - 2 && u > STOPS[k + 1][0]) k++;
+    const a = STOPS[k], b = STOPS[k + 1], f = (u - a[0]) / (b[0] - a[0]);
+    pal.push([0, 1, 2, 3].map(j => a[j + 1] + (b[j + 1] - a[j + 1]) * f));
+  }
+  pal[0] = [0, 0, 0, 0];
+  let W = 0, H = 0, heat = null, base = null, img = null, sparks = [], t = 0, last = 0, sized = '';
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function setup() {
+    cv.className = (MS_FIRE.style === 'soft' ? 'ms-soft' : MS_FIRE.style === 'off' ? 'ms-off' : 'ms-px');
+    const cell = MS_FIRE.style === 'soft' ? 2 : 4;
+    const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return false;
+    W = Math.max(8, Math.round(w / cell)); H = Math.max(8, Math.round(h / cell));
+    cv.width = W; cv.height = H;
+    heat = new Uint8Array(W * H); base = new Float32Array(W).map(() => 0.6 + Math.random() * 0.4);
+    img = ctx.createImageData(W, H); sparks = [];
+    sized = w + 'x' + h + MS_FIRE.style;
+    return true;
+  }
+  const env = x => { const u = (x / (W - 1)) * 2 - 1; return Math.pow(Math.max(0, Math.cos(u * Math.PI / 2)), 0.7); };
+  function step() {
+    t++;
+    const decay = MAXI / (0.95 * H);                  // the tallest tongues reach the top of the canvas
+    // Tongues: standing waves fixed in x whose strength swells and fades over time, so each flame flares and
+    // shrinks where it stands. base[] adds a little per-column jitter.
+    const cw = 32 / W;                                // keep tongue width the same at either cell size
+    for (let x = 0; x < W; x++) {
+      base[x] = Math.min(1, Math.max(0.7, base[x] + (Math.random() - 0.5) * 0.12));
+      const X = x * cw * 1.45;                         // tongues packed close together (Heather 2026-12-07)
+      const w1 = Math.sin(X * 1.25 + 1.3) * (0.55 + 0.45 * Math.sin(t * 0.083));
+      const w2 = Math.sin(X * 2.3 + 4.0) * (0.55 + 0.45 * Math.sin(t * 0.121 + 1.7));
+      const w3 = Math.sin(X * 0.7 + 2.2) * (0.6 + 0.4 * Math.sin(t * 0.057 + 3.1));
+      const k = Math.min(1, Math.max(0, 0.56 + 0.24 * w1 + 0.18 * w2 + 0.14 * w3));   // raised floor keeps the gaps lit
+      heat[(H - 1) * W + x] = Math.round(MAXI * k * base[x] * env(x));
+    }
+    for (let y = 1; y < H; y++) for (let x = 0; x < W; x++) {
+      const src = y * W + x, v = heat[src];
+      const dx = Math.floor(Math.random() * 3) - 1, nx = Math.min(W - 1, Math.max(0, x + dx));
+      heat[(y - 1) * W + nx] = Math.max(0, v - Math.round(Math.random() * Math.random() * 3.2 * decay * (y > H - 3 ? 0.5 : 1)));
+    }
+    if (Math.random() < 0.16) sparks.push({ x: W * (0.3 + Math.random() * 0.4), y: H - 2, vy: -(0.35 + Math.random() * 0.4), ph: Math.random() * 6, life: 1 });
+    sparks = sparks.filter(p => { p.y += p.vy; p.ph += 0.2; p.life -= 0.018; return p.life > 0 && p.y > 0; });
+  }
+  function draw() {
+    const d = img.data;
+    for (let i = 0; i < W * H; i++) { const c = pal[heat[i]]; d[i * 4] = c[0]; d[i * 4 + 1] = c[1]; d[i * 4 + 2] = c[2]; d[i * 4 + 3] = c[3] * 255 * Math.min(1, (H - Math.floor(i / W)) / 4); }
+    sparks.forEach(p => {
+      const x = Math.round(p.x + Math.sin(p.ph) * 1.2), y = Math.round(p.y); if (x < 0 || x >= W || y < 0 || y >= H) return;
+      const i = (y * W + x) * 4; d[i] = 226; d[i + 1] = 255; d[i + 2] = 160; d[i + 3] = Math.max(d[i + 3], 255 * Math.min(1, p.life * 1.4));
+    });
+    ctx.putImageData(img, 0, 0);
+  }
+  function showing() { const ov = document.getElementById('mode-select-overlay'); return ov && !ov.classList.contains('hidden') && !document.hidden; }
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (MS_FIRE.style === 'off' || !showing() || now - last < 33) return;
+    last = now;
+    if (sized !== cv.clientWidth + 'x' + cv.clientHeight + MS_FIRE.style && !setup()) return;
+    step(); draw();
+  }
+  _msFireReset = function () {
+    sized = '';
+    if (MS_FIRE.style === 'off') { cv.className = 'ms-off'; return; }
+    if (reduce && setup()) { for (let i = 0; i < 60; i++) step(); sparks = []; draw(); }
+  };
+  if (reduce) { const once = () => { if (!setup()) return setTimeout(once, 200); for (let i = 0; i < 60; i++) step(); sparks = []; draw(); }; once(); }
+  else requestAnimationFrame(frame);
+})();
+
+// v87: with How to Play open, Escape and Backspace close it, and no key reaches the game underneath (a Decode
+// fight would otherwise clear or edit the guess). Capture phase, so it runs before the game's own key handlers.
+window.addEventListener('keydown', e => {
+  const ov = document.getElementById('rules-overlay');
+  if (!ov || ov.classList.contains('hidden')) return;
+  e.stopImmediatePropagation();
+  if (e.key === 'Escape' || e.key === 'Backspace') { e.preventDefault(); closeRules(); }
+}, true);
+
 function completeTutorial() {
   // v83: completion is per MODE — the finished mode stops nudging and its rail drops to Depth 1.
   const m = (state && MS_PLAYABLE(state.gameMode)) ? state.gameMode : _selectedGameMode;
@@ -2653,26 +2757,23 @@ function completeTutorial() {
 }
 
 // Called every time the modal opens (page load + Play Again) = a new "visit": unlocked rails reset,
-// and an unlocked mode makes the player roll again.
+// and the wheel opens on the mode played last.
 function initModeSelect() {
   for (const m of ['array', 'swarm', 'decode']) { const s = _ms.modes[m]; if (!s.lock) s.start = s.nudge ? 'tut' : 'd1'; } // DECODE SHELL TOUCH: + decode
   _shortcutToDepth3 = false;
-  const wheel = document.getElementById('ms-wheel'), ph = document.getElementById('ms-ph');
+  const wheel = document.getElementById('ms-wheel'), box = document.getElementById('mode-select-box');
   clearTimeout(_msSettleT); clearTimeout(_msCleanT);
   _msEls.forEach(el => el.remove()); _msEls.clear();
   wheel.classList.add('ms-noanim');
-  if (_ms.modeLock) {
-    _msPh = false; _msPos = MS_MODES.indexOf(_ms.modeLock);
-    ph.classList.add('ms-gone'); ph.style.opacity = '0';
-  } else {
-    _msPh = true; _msPos = 0.5;
-    ph.classList.remove('ms-gone'); ph.style.transform = 'translateY(0) scale(1)'; ph.style.opacity = '1';
-  }
+  box.classList.add('ms-snap');   // open with everything already shown (no fade-in)
+  _msPos = MS_MODES.indexOf(_ms.last || 'swarm');   // v88: last played, else Swarm (mode lock removed)
   _msEnsure(_msPos); _msLayout();
   _msHideOpts();
   void wheel.offsetWidth;
   wheel.classList.remove('ms-noanim');
   _msRender('visit');
+  void box.offsetWidth;
+  box.classList.remove('ms-snap');
 }
 
 // Difficulty select tiles. DECODE SHELL TOUCH (Decode_12, Heather 2026-12-01): drawn at load from Heather's blank stones
@@ -2785,8 +2886,9 @@ function _diffTileBake(blank, lines) {
 function handleModeSelect(mode) {
   // v83: the wheel picks the game mode, the rail picks the start point, the tile picks difficulty.
   const m = _msCurrent();
-  if (!MS_PLAYABLE(m)) { _msNudge(); return; } // no mode yet (or Decode): point the player at the wheel
+  if (!MS_PLAYABLE(m)) return;
   const s = _ms.modes[m];
+  if (s.start !== 'tut' || mode === 'casual') { _ms.last = m; _msSave(); }   // v87: the next visit opens on the mode last started
   setSelectedGameMode(m);
   _setModeLabels(m);
   if (s.start === 'tut') {
@@ -7189,7 +7291,7 @@ function _dkRenderAlphabet(dk) {
     rack.appendChild(rd);
   });
 }
-window.addEventListener('resize', () => { if (_isDecode() && !_dkBusy) renderWordBuilder(); });
+window.addEventListener('resize', () => { if (_isDecode() && !_dkBusy && state && state.letters) renderWordBuilder(); }); // v87: no rack yet on the start screen
 
 // ---- alphabet ⇄ rack swap at treasure/exit (batch 4, spec §9) ----
 // renderWordBuilder calls _dkSwapBegin before it rebuilds the rack: if the letter window is about to
@@ -8309,7 +8411,6 @@ function _logBonuses(quick, over, overIcon) {
 // ===================== RULES =====================
 // Start-screen How to Play: unavailable until a playable mode is centered on the wheel.
 function _msOpenRules() {
-  if (!MS_PLAYABLE(_msCurrent())) { _msNudge(); return; }
   openRules();
 }
 function openRules() {
@@ -8318,6 +8419,7 @@ function openRules() {
     const onStart = ms && !ms.classList.contains('hidden');
     const m = (onStart ? _msCurrent() : (state && state.gameMode)) || _selectedGameMode;
     const rm0 = document.getElementById('rules-modal'); if (rm0) rm0.dataset.mode = (m === 'array' || m === 'decode') ? m : 'swarm'; } // DECODE SHELL TOUCH (Decode_08)
+  { const rn = document.getElementById('rtfm-mode'); if (rn) rn.textContent = _modeName(document.getElementById('rules-modal').dataset.mode); } // v87
   document.getElementById('rules-overlay').classList.remove('hidden');
   const rm = document.getElementById('rules-modal'); if (rm) rm.scrollTop = 0;  // v77: always open at the top
   populateRtfmPortraits();
