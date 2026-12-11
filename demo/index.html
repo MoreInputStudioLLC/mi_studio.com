@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<!-- Letters & Liches: Array — v65_20260711 -->
+<!-- Liches & Letters: Array — v65_20260711 -->
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Letters &amp; Liches</title>
+<title>Liches &amp; Letters</title>
 <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Cinzel:wght@400;700&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -1219,7 +1219,7 @@
 <!-- MODE SELECT OVERLAY -->
 <div class="modal-overlay" id="mode-select-overlay">
   <div class="modal" id="mode-select-box" style="max-width:360px;padding-bottom:14px">
-    <div class="ms-title-wrap"><canvas id="ms-fire" aria-hidden="true"></canvas><h2 class="ms-title"><span class="ms-cap">L</span>ETTERS &amp; <span class="ms-cap">L</span>ICHES</h2></div>
+    <div class="ms-title-wrap"><canvas id="ms-fire" aria-hidden="true"></canvas><h2 class="ms-title"><span class="ms-cap">L</span>ICHES &amp; <span class="ms-cap">L</span>ETTERS</h2></div>
     <!-- v83 looping mode rolodex. v88: opens on the mode played last, else Swarm (the mode lock is gone). -->
     <div class="ms-wheel-row">
       <div class="ms-wheel" id="ms-wheel" tabindex="0" role="listbox" aria-label="Play mode (roll to choose)">
@@ -1347,7 +1347,7 @@
 <!-- RULES MODAL -->
 <div class="modal-overlay hidden" id="rules-overlay">
   <div class="modal" id="rules-modal">
-    <h2>Letters &amp; Liches<br>How to Play <span id="rtfm-mode"></span></h2>
+    <h2>Liches &amp; Letters<br>How to Play <span id="rtfm-mode"></span></h2>
 
     <h3>Goal</h3>
     <p>Descend through 7 dungeon floors, slay monsters, grab loot, and defeat the bosses. After each boss falls, you have the chance to sneak out with your life — or push deeper for greater glory.</p>
@@ -2255,7 +2255,7 @@ function buildStatsSheetHtml() {
   const json = JSON.stringify(st, null, 2).replace(/</g, '\\u003c');
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Letters &amp; Liches — Run Stats</title>
+<title>Liches &amp; Letters — Run Stats</title>
 <style>
 :root{--stone:#1a1710;--gold:#c9a84c;--gold2:#f0d080;--parchment2:#c8bb96;}
 body{background:var(--stone);color:#d8cca8;font-family:Georgia,serif;margin:0;padding:18px;line-height:1.5;}
@@ -2275,7 +2275,7 @@ details.stat-depth>summary{cursor:pointer;font-size:.78rem;color:var(--gold);let
 .stat-star{color:var(--gold2);}
 footer{margin-top:22px;font-size:.68rem;color:#6a6250;border-top:1px solid #2a2718;padding-top:8px;}
 </style></head><body><div class="wrap">
-<h1>Letters &amp; Liches${state && state.gameMode ? ': ' + _modeName(state.gameMode) : ''} — Run Stats</h1>
+<h1>Liches &amp; Letters${state && state.gameMode ? ': ' + _modeName(state.gameMode) : ''} — Run Stats</h1>
 <div class="sub">${when}</div>
 ${body}
 <footer>Complete run data is embedded in this file as JSON (id "run-data") for analysis.</footer>
@@ -2314,7 +2314,7 @@ async function saveStatsSheet() {
     if (navigator.share && navigator.canShare) {
       const file = new File([blob], name, { type:'text/html' });
       if (navigator.canShare({ files:[file] })) {
-        await navigator.share({ files:[file], title:'Letters & Liches — Run Stats' });
+        await navigator.share({ files:[file], title:'Liches & Letters — Run Stats' });
         return;
       }
     }
@@ -2492,7 +2492,7 @@ function _setModeLabels(m) {
   const name = MS_PLAYABLE(m) ? _modeName(m) : '';
   const hdr = document.getElementById('hdr-mode-name');
   if (hdr) hdr.textContent = name ? `L&L — ${name}` : 'L&L';
-  document.title = name ? `Letters & Liches: ${name}` : 'Letters & Liches';
+  document.title = name ? `Liches & Letters: ${name}` : 'Liches & Letters';
 }
 
 // ---- Wheel ----
