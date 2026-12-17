@@ -455,6 +455,8 @@
 
   /* MODALS */
   .modal-overlay { position: fixed; top:0; left:0; right:0; height:100vh; height:100dvh; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(2px); }
+  /* 20261216: the intro is the one solid backdrop, so no empty shell (fresh load) or last run (Play Again) shows through. Other overlays stay see-through. */
+  #mode-select-overlay { background: #000; backdrop-filter: none; }
   /* Bug 6: lock root scroll while any full-screen overlay is up, so Firefox Android's dynamic
      toolbar can't scroll the page and detach the fixed overlay's bottom edge (the "sliver"). */
   html:has(.modal-overlay:not(.hidden)),
@@ -489,7 +491,8 @@
   #modal-box .mi-divider { margin: 1px 0 4px; }
   /* DEMO: the end modal grows with the Mi block; the PAGE (overlay) scrolls, the modal itself does not. */
   #modal-overlay { align-items:flex-start; overflow-y:auto; padding:16px 0; }
-  #modal-box { overflow:visible; max-height:none; padding-bottom:8px; }
+  /* 20261216: margin:auto centres the modal vertically when it fits; when it is taller than the screen the auto margins collapse to 0, so it starts at the top and the overlay scrolls as before. */
+  #modal-box { overflow:visible; max-height:none; padding-bottom:8px; margin:auto; }
   .mi-divider { height: 1px; background: #4a4632; margin: 4px 0 18px; }
   #mi-modal .mi-more { font-size: 0.82rem; margin: 0 0 20px; }
   #mi-modal .mi-more a { color: var(--gold); text-decoration: underline; }
@@ -688,6 +691,10 @@
   .ms-rail.ms-notut .ms-dash { left: 32px; width: calc(100% - 64px); }
   /* DECODE SHELL TOUCH (RTFM, Decode_08): .rtfm-dec = Decode-only copy; .rtfm-nodec = Array/Swarm copy Decode replaces */
   #rules-modal:not([data-mode="decode"]) .rtfm-dec { display: none; }
+  /* v89 tweak 1: the per-mode intro under the RTFM header; colour words for the Decode key */
+  #rules-modal .rtfm-k-gold { color: var(--gold2); }
+  #rules-modal .rtfm-k-blue { color: #7fb8ff; }
+  #rules-modal .rtfm-k-gray { color: #9a958a; }
   #rules-modal[data-mode="decode"] .rtfm-swm, #rules-modal[data-mode="decode"] .rtfm-nodec { display: none; }
   /* Show One picker (batch 3): the word's slots, blanks tappable */
   #flavor-flash .dk-pick { display: flex; gap: 5px; justify-content: center; margin: 2px auto 4px;
@@ -794,6 +801,16 @@
   .rtfm-creature { display: inline-flex; align-items: center; gap: 6px; margin: 2px 6px 2px 0; white-space: nowrap; vertical-align: middle; }
   .rtfm-port { width: 26px; height: 26px; flex: 0 0 26px; border-radius: 3px; background: #211d15; border: 1px solid rgba(255,255,255,0.08); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; line-height: 1; overflow: hidden; }
   .rtfm-port img { width: 100%; height: 100%; object-fit: cover; display: block; image-rendering: crisp-edges; image-rendering: pixelated; }
+  /* v90 tweak 1: map key under Movement, framed exit/boss chips in Goal (frames + pulse match the map) */
+  .rtfm-key { display: grid; grid-template-columns: 1fr; gap: 4px; margin: -4px 0 10px; font-size: 0.85rem; color: var(--parchment2); }
+  .rtfm-key .rtfm-creature { margin: 0; }
+  .rtfm-port.rtfm-inline { vertical-align: middle; margin: 0 2px; }
+  .rtfm-port.rtfm-exitchip { animation: pulse-exit-glow 1.5s ease-in-out infinite; }
+  .rtfm-port.rtfm-bosschip { animation: pulse-boss-glow 1.5s ease-in-out infinite; background: #0a0000; color: #ff2222; }
+  @media (prefers-reduced-motion: reduce) {
+    .rtfm-port.rtfm-exitchip { animation: none; border-color: var(--gold); }
+    .rtfm-port.rtfm-bosschip { animation: none; border-color: #cc2222; }
+  }
   /* DEMO: glowing-pulsing "?" for creatures/bosses hidden until the full game */
   .rtfm-q { color: var(--gold); font-weight: bold; font-size: 15px; line-height: 1; animation: rtfm-q-pulse 1.4s ease-in-out infinite; }
   @keyframes rtfm-q-pulse {
@@ -1145,7 +1162,7 @@
                   <button class="btn-buy1" id="btn-buy-hp">50g</button>
                   <div class="mi-label"><span class="ui-ico" data-ui="buyPotion"></span> <span class="mi-count" id="hp-count">0/0</span> Health</div>
                   <button class="btn-buy1" id="btn-buy-tile">500g</button>
-                  <div class="mi-label"><span class="ui-ico" data-ui="buyLetter"></span> <span class="mi-count" id="tile-count">0/2</span> <span id="tile-label">Letter Tiles</span></div>
+                  <div class="mi-label"><span class="ui-ico" id="tile-ico" data-ui="buyLetter"></span> <span class="mi-count" id="tile-count">0/2</span> <span id="tile-label">Letter Tiles</span></div>
                   <button class="btn-buy1" id="btn-buy-map">200g</button>
                   <div class="mi-label"><span class="ui-ico" data-ui="buyMap"></span> <span class="mi-count" id="map-count">0/1</span> Map</div>
                 </div>
@@ -1348,15 +1365,22 @@
 <div class="modal-overlay hidden" id="rules-overlay">
   <div class="modal" id="rules-modal">
     <h2>Liches &amp; Letters<br>How to Play <span id="rtfm-mode"></span></h2>
+    <p class="rtfm-intro"><span class="rtfm-nodec"><span class="rtfm-arr">Spell one word to strike, but strategize because the letter tiles you use get replaced. Avoid losing HP by striking with a min-length or longer word.</span><span class="rtfm-swm">Every strike requires two words charged minimum, and letter tiles used in a strike get replaced. Avoid losing HP by striking with at least one min-length or longer word.</span></span><span class="rtfm-dec">The length of your hidden word is based on the enemy difficulty, and you always get some help. <strong class="rtfm-k-gold">Gold</strong> (set) = right letter in the right place, max of length − 1, and <strong class="rtfm-k-blue">Blue</strong> (reveal) = right letter in unknown place, max of 50% of un-set. <strong class="rtfm-k-gray">Gray</strong> = letter not in the word. Reveals are added by purchase (2 max) and depth 3–4 bosses.</span></p>
 
     <h3>Goal</h3>
-    <p>Descend through 7 dungeon floors, slay monsters, grab loot, and defeat the bosses. After each boss falls, you have the chance to sneak out with your life — or push deeper for greater glory.</p>
+    <p>Descend through 7 dungeon floors (3 in demo), slay monsters, grab loot, and defeat the bosses. Find the path down on depths 1 &amp; 2 <span class="rtfm-port rtfm-inline rtfm-exitchip" data-icon="exit"></span> and bosses on depths 3–7 <span class="rtfm-port rtfm-inline rtfm-bosschip" data-emoji="☠"></span>.</p>
+    <!-- v90: the boss chip's ☠ is a PLACEHOLDER until Heather's red skull SVG lands -->
+    <p>After each boss falls, you have the chance to sneak out with your life — or push deeper for greater glory.</p>
 
     <h3>Movement</h3>
-    <p>You can move into any available adjacent room from your hero's position. Available rooms do not include cave-in rooms, which are shown when you enter the depth, or already-visited rooms. You cannot move until your current encounter is resolved.</p>
+    <p>Navigate carefully to avoid dead-ends (yes, dead). You can move into any available adjacent room from your hero's position, which includes those that are empty as well as those with an enemy, merchant, or treasure.</p>
+    <div class="rtfm-key"><span class="rtfm-creature"><span class="rtfm-port" data-icon="passthrough"></span>Empty room</span><span class="rtfm-creature"><span class="rtfm-port" data-icon="merchant"></span>Merchant</span><span class="rtfm-creature"><span class="rtfm-port" data-icon="treasure_chest"></span>Treasure</span></div>
+    <p>Available rooms do not include cave-in rooms, which are shown when you enter the depth, or already-visited rooms.</p>
+    <div class="rtfm-key"><span class="rtfm-creature"><span class="rtfm-port" data-icon="cavein"></span>Cave-in</span></div>
+    <p>You cannot move until your current encounter is resolved, and you can only see what's in rooms next to you unless you purchase a map from the merchant.</p>
 
     <h3>Combat</h3>
-    <p>Select tiles to spell a word and press <span class="rtfm-swm"><strong>Charge</strong> and then </span><strong>Strike!</strong> (or Enter). Each monster requires a minimum word length. <span class="rtfm-nodec">Spelling the minimum kills <span class="rtfm-swm">with three words</span><span class="rtfm-arr">in two hits; one letter longer kills in one</span>. Bosses have higher HP and require more hits. Too-short words cost 1 HP per missing letter.</span><span class="rtfm-dec">One or more letters will be shown to help you guess the hidden word. Guessing within five attempts kills in one hit; failing requires a fresh hidden word to decode and costs you 1–3 HP if you have not uncovered enough letters. Bosses have higher HP and require more rounds, unless you guess on the first attempt. Correct letters in your guesses slowly chip away at the enemy's HP, and it is possible to land a killing blow without a solved word. Some letters are in the word somewhere and display with a blue border. Purchases (2 max) and depth 3-4 bosses provide them.</span></p>
+    <p>Select tiles to spell a word and press <span class="rtfm-swm"><strong>Charge</strong> and then </span><strong>Strike!</strong> (or Enter). Each monster requires a minimum word length. <span class="rtfm-nodec">Spelling the minimum kills <span class="rtfm-swm">with three words</span><span class="rtfm-arr">in two hits; one letter longer kills in one</span>. Bosses have higher HP and require more hits. Too-short words cost 1 HP per missing letter.</span><span class="rtfm-dec">One or more letters will be shown to help you guess the hidden word. Guessing within five attempts kills in one hit; failing requires a fresh hidden word to decode and costs you 1–3 HP if you have not uncovered enough letters. Bosses have higher HP and require more rounds. Correct letters in your guesses slowly chip away at the enemy's HP, and it is possible to land a killing blow without a solved word.</span></p>
 
     <h3>Assists</h3>
     <p class="rtfm-sub">Disabled outside of enemy encounters</p>
@@ -1365,6 +1389,7 @@
     <p class="rtfm-dec"><strong class="rtfm-gold">Show One</strong> allows you to select a letter to uncover, but is not available on the final letter. Cost is 40 gold × monster minimum word length.</p>
     <p class="rtfm-dec"><strong class="rtfm-gold">Hint</strong> highlights one letter that exists in the word, but is not available until you have attempted two guesses first. If only one letter is left to solve the word, Hint solves it. Cost is 20 gold × monster minimum word length and strike XP is cut by 50%.</p>
     <p><span class="rtfm-nodec"><strong class="rtfm-gold">New Tiles</strong> discards your tiles and draws a fresh set, guaranteed to contain a valid word of the required minimum length.</span><span class="rtfm-dec"><strong class="rtfm-gold">New Word</strong> discards your current round and draws a fresh word.</span> There is no cost and the count resets each depth: 1 use on each of floors 1–3, 2 on floors 4–5, 3 on floor 6, and 4 on floor 7.</p>
+    <p><strong class="rtfm-gold">Hexeh's Incantation</strong> gifts you a solution in a fight. When you're holding one (or more), you'll need to use it before Hint or New <span class="rtfm-nodec">Tiles</span><span class="rtfm-dec">Word</span>.</p>
 
     <h3>Potions</h3>
     <p>Starting at Depth 3, you can bank 1 bonus potion by buying HP at the merchant when already at full health. The cap increases by 1 with each descent — so 1 bankable at Depth 3, 2 at Depth 4, and so on up to 5 at Depth 7. Banked potions auto-fire when you take damage in combat.</p>
@@ -1375,23 +1400,22 @@
     <h3>Merchant</h3>
     <dl class="rules-kv">
       <dt><span class="ui-ico" data-ui="buyPotion"></span> +1 HP</dt><dd>50 gold — heals 1 HP, or banks a bonus potion if already full</dd>
-      <dt><span class="ui-ico" data-ui="buyLetter"></span> +1 Tile</dt><dd>500 gold — <span class="rtfm-nodec">adds a permanent letter tile</span><span class="rtfm-dec">permanently reveals an additional letter</span> (max 2 purchases)</dd>
+      <dt><span class="ui-ico rtfm-nodec" data-ui="buyLetter"></span><span class="ui-ico rtfm-dec" data-ui="buyLetterDec"></span> +1 Tile</dt><dd>500 gold — <span class="rtfm-nodec">adds a permanent letter tile</span><span class="rtfm-dec">permanently reveals an additional letter</span> (max 2 purchases)</dd>
       <dt><span class="ui-ico" data-ui="buyMap"></span> Map</dt><dd>200 gold — reveals all rooms on the current floor (one purchase per depth)</dd>
     </dl>
 
     <h3>Scoring</h3>
     <dl class="rules-kv">
-      <dt>Combat hit</dt><dd>tile-score × word-length XP</dd>
+      <dt>Combat hit / Exit used</dt><dd>tile-score × word-length XP</dd>
       <dt>Monster slain</dt><dd>base XP + word bonus</dd>
       <dt>Loot claimed</dt><dd>50 base XP + word bonus (base gold varies 30–100)</dd>
-      <dt>Exit used</dt><dd>100 base XP + word bonus</dd>
       <dt>Boss slain</dt><dd>base XP varies by depth + word bonus</dd>
       <dt>Floor cleared</dt><dd>+200 gold, +200 XP — visit every room (not all maps allow it)</dd>
       <dt>Overkill</dt><dd><span class="rtfm-nodec">bonus XP for words longer than the min</span><span class="rtfm-dec">bonus XP for solving before the fourth attempt</span></dd>
       <dt class="rtfm-dec">2nd Attempt</dt><dd class="rtfm-dec">+10 XP, +5 gold</dd>
       <dt class="rtfm-dec">1st Attempt</dt><dd class="rtfm-dec">+100 XP, +50 gold</dd>
-      <dt>80%+ tile use</dt><dd>+40 XP, +20 gold</dd>
-      <dt>100% tile use</dt><dd>+400 XP, +200 gold</dd>
+      <dt>80%+ tile use on 1 word</dt><dd>+40 XP, +20 gold</dd>
+      <dt>100% tile use on 1 word</dt><dd>+400 XP, +200 gold</dd>
     </dl>
     <p style="font-size:0.75rem;color:var(--parchment2);font-style:italic"><span style="color:var(--gold)">♦</span> Casual mode awards half XP across non-achievement actions.</p>
 
@@ -1427,7 +1451,7 @@
 
     <h3>Glossary</h3>
     <dl class="rules-kv">
-      <dt>HP</dt><dd>Hit Points — game over at 0</dd>
+      <dt>HP</dt><dd>Hit Points</dd>
       <dt>Pots</dt><dd>Potions — restore 1 HP when consumed</dd>
       <dt>XP</dt><dd>Experience Points — your score</dd>
       <dt>Min</dt><dd><span class="rtfm-nodec">Minimum word length to deal damage</span><span class="rtfm-dec">Length of the hidden word you decode to deal damage</span></dd>
@@ -2449,7 +2473,7 @@ let _shortcutToDepth3 = false;
 const MS_KEY = 'lnl_modeselect_v1';
 const MS_MODES = ['array', 'swarm', 'decode'];
 const MS_INFO = {
-  array:  { name: 'Array',  desc: 'Spell one word, tiles shuffle' },
+  array:  { name: 'Array',  desc: 'Spell a word, used tiles refill' },
   swarm:  { name: 'Swarm',  desc: 'One tileset, many words' },
   decode: { name: 'Decode', desc: 'Crack the hidden word' }, // DECODE SHELL TOUCH (Decode_02): playable
 };
@@ -3832,6 +3856,8 @@ const _dictReady = (async () => {
 // Trivially removable client-side: funnels casual re-hosting, it doesn't lock. NOTE: the itch
 // hosts below are UNVERIFIED — confirm against a real itch upload before any visible nudge.
 const HOSTED_VERDICT_FORM  = 'https://docs.google.com/forms/d/e/1FAIpQLSdtGz46nhYa5OI_Jsg969I8RgLVFMrkH5PuqPyyaRmHex5Gxg/formResponse';
+const HOSTED_SOURCE_ENTRY  = 'entry.1684671763'; // v89 "Source": this page's hostname
+const HOSTED_PARENT_ENTRY  = 'entry.658545394';  // v89 "Parent": hostname of the page framing the game, blank if not framed
 const HOSTED_VERDICT_ENTRY = 'entry.14442216';   // "Verdict" short-answer: authorized | unauthorized
 const AUTHORIZED_HOSTS = [
   'moreinputstudio.com',
@@ -3845,11 +3871,21 @@ function _hostVerdict() {
   const ok = AUTHORIZED_HOSTS.some(a => h === a || h.endsWith('.' + a));
   return ok ? 'authorized' : 'unauthorized';
 }
+// v89: hostnames only, never a full URL or path. ancestorOrigins' last entry is the top page (Chromium/Safari);
+// Firefox has no ancestorOrigins, so it falls back to the referrer (the page that loaded the frame).
+function _hostParent() {
+  if (window.top === window.self) return '';
+  try { const ao = location.ancestorOrigins; if (ao && ao.length) return new URL(ao[ao.length - 1]).hostname; } catch (_) {}
+  try { if (document.referrer) return new URL(document.referrer).hostname; } catch (_) {}
+  return '';
+}
 function _reportHostVerdict() {
   if (location.protocol === 'file:') return;   // dev/downloaded copies stay silent
   try {
     const params = new URLSearchParams();
     params.append(HOSTED_VERDICT_ENTRY, _hostVerdict());
+    params.append(HOSTED_SOURCE_ENTRY, location.hostname || '');
+    params.append(HOSTED_PARENT_ENTRY, _hostParent());
     if (navigator.sendBeacon) { navigator.sendBeacon(HOSTED_VERDICT_FORM, params); }
     else { fetch(HOSTED_VERDICT_FORM, { method: 'POST', mode: 'no-cors', body: params }).catch(()=>{}); }
   } catch (_) {}
@@ -4873,7 +4909,7 @@ function buyTile() {
   const newL = drawBalancedTile();
   state.letters.push(newL);
   addLog(`Extra tile slot purchased! (${state.tilePurchases}/${MAX_TILE_PURCHASES}). Cost: ${MERCHANT_TILE_COST} gold.`,'loot');
-  showFlashHtml(`+1 ${_uiIcon('buyLetter', '1.1em')}`);
+  showFlashHtml(`+1 ${_uiIcon(state.gameMode === 'decode' ? 'buyLetterDec' : 'buyLetter', '1.1em')}`);   // v89 tweak 3
   renderAll();
 }
 
@@ -5177,7 +5213,7 @@ async function triggerHexehEasterEgg(enc, selectedIndices, btn) {
     return;
   } else if (enc.type === 'exit') {
     const newEntryCell = state.playerPos;
-    const stdXp = xpAward(100 + tileScore * 5);
+    const stdXp = xpAward(tileScore * 5);   // v89 bug 1: the leftover 100 base removed (normal exits pay word XP only)
     stopCombatTimer();
     // BUG 1 fix: Hexeh's takeover plays on the exit room BEFORE descending (was fired after the fade,
     // landing on the next floor), then the letter-use achievement if the word qualified.
@@ -5716,6 +5752,7 @@ function _swarmDmgIcon(t){ const r = t===1?_SW_D1:(t===2?_SW_D2:_SW_D3); return 
 // damage1/2/3 are reused from _SW_D1/2/3 (see _swarmDmgIcon) — intentionally NOT duplicated here.
 const _UI_ICONS = {
   buyPotion: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#d5f6ff;fill-opacity:0.64497;stroke-width:0.361067;stroke-dasharray:none" width="0.27697012" height="0.12624049" x="2.5940559" y="0.58212584" transform="matrix(0.65306481,0.75730203,-0.75756564,0.65275899,0,0)" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.212219" width="0.17134413" height="0.033946943" x="1.1919047" y="2.4535968" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.212219" width="0.17134413" height="0.033946991" x="1.2205971" y="2.4860923" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.212219" width="0.17134413" height="0.033946991" x="1.2478924" y="2.5147779" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.205319" width="0.16038409" height="0.033946991" x="1.2735834" y="2.5445695" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.152118" width="0.088037081" height="0.033946991" x="1.2978644" y="2.5786557" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0991247" width="0.037382502" height="0.033946991" x="1.3210768" y="2.6023102" /><rect style="fill:#784421;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.034950193" height="0.11287248" x="-0.67428398" y="2.4771981" transform="matrix(0.76806969,-0.64036627,0.65131846,0.7588045,0,0)" /><rect style="fill:#a05a2c;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.034950189" height="0.11287248" x="-0.63933855" y="2.4766927" transform="matrix(0.76806554,-0.64037124,0.65132008,0.75880311,0,0)" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.2297993" y="2.5147779" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.3824413" y="2.5040393" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0480914" width="0.013218614" height="0.022596566" x="1.3632488" y="2.4729474" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.3020768" y="2.6032836" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.049777" width="0.02" height="0.016000001" x="1.2788644" y="2.5780923" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.2545834" y="2.545543" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.3489592" y="2.6032836" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.3764017" y="2.5786557" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.3859016" y="2.5706558" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485166" width="0.018999999" height="0.016000001" x="1.4149675" y="2.5365696" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0452204" width="0.018093145" height="0.014596442" x="1.1828581" y="2.4535968" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0452204" width="0.018093145" height="0.014596442" x="1.3542023" y="2.4729474" /><rect style="fill:#ff0000;stroke:none;stroke-width:0.0485167" width="0.018999999" height="0.016000001" x="1.2039309" y="2.4810922" /><rect style="fill:#d5f6ff;fill-opacity:0.64497;stroke-width:0.0898057;stroke-dasharray:none" width="0.13952637" height="0.015502933" x="-0.70897526" y="2.5239756" transform="rotate(-40.639826)" /><rect style="fill:#d5f6ff;fill-opacity:0.64497;stroke-width:0.154508;stroke-dasharray:none" width="0.11472154" height="0.055810552" x="-0.69657284" y="2.5394785" transform="rotate(-40.639826)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.01877431" height="0.053697787" x="-0.65166765" y="2.5450125" transform="matrix(0.76288698,-0.64653187,0.63794958,0.77007813,0,0)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.01877431" height="0.053697787" x="-0.55573076" y="2.5442934" transform="matrix(0.76288698,-0.64653187,0.63794958,0.77007813,0,0)" inkscape:transform-center-x="-0.069246419" inkscape:transform-center-y="0.17983398" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.103372" width="0.039274089" height="0.035139978" x="1.3145013" y="2.4918594" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.103372" width="0.039274089" height="0.035139978" x="1.3537755" y="2.5269995" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-0.72774404" y="2.5100658" transform="rotate(-40.639826)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-2.5510731" y="-0.71048826" transform="rotate(-130.54854)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-2.5513999" y="-0.57932448" transform="rotate(-130.54854)" inkscape:transform-center-x="0.040307617" inkscape:transform-center-y="0.087849935" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-2.6044936" y="-0.58757335" transform="rotate(-130.54854)" inkscape:transform-center-x="0.040307617" inkscape:transform-center-y="0.087849935" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-2.6048219" y="-0.7044577" transform="rotate(-130.54854)" inkscape:transform-center-x="0.040307617" inkscape:transform-center-y="0.087849935" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.018768804" height="0.027819952" x="-0.56944889" y="2.5100658" transform="rotate(-40.639826)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.27803543" height="0.017245634" x="2.5966129" y="0.54163045" transform="matrix(0.64659828,0.76283069,-0.76165085,0.64798764,0,0)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.27803543" height="0.017245634" x="2.5973806" y="0.68391842" transform="matrix(0.64659828,0.76283069,-0.76165085,0.64798764,0,0)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.14" height="0.01724576" x="-0.70897526" y="2.5096169" transform="rotate(-40.639826)" /><rect style="fill:#666666;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-dasharray:none;stroke-opacity:0.757396" width="0.12449595" height="0.017245829" x="-0.70196378" y="2.8710902" transform="matrix(0.75763408,-0.65267956,0.65151977,0.75863165,0,0)" /></g></svg>`,
+  buyLetterDec: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#4a9eff;fill-opacity:0.66370809;stroke:none" width="0.31975099" height="0.37659505" x="1.1090554" y="2.2661376" /><rect style="fill:#f4eed7;stroke:none" width="0.27840984" height="0.34352213" x="1.1296467" y="2.2826741" /></g></svg>`,   // v89: Decode tile buy (blue reveal), L&L Assets/buy_Letter_decode.svg
   buyLetter: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#f4eed7;stroke:none;stroke-width:1.15577" width="0.43653971" height="0.39519858" x="1.047998" y="2.2551594" /><rect style="fill:#784421;stroke:none;stroke-width:0.118469" width="0.082039393" height="0.022094727" x="1.0810709" y="2.499073" /><rect style="fill:#784421;stroke:none;stroke-width:0.101597" width="0.060335293" height="0.022094727" x="1.2329996" y="2.4360268" /><text xml:space="preserve" transform="matrix(0.26458333,0,0,0.26458333,1.0459309,2.2530923)" style="text-orientation:auto;stroke-width:0.01889764;fill:#000000;stroke-opacity:0.75739646;font-size:1.33333333px;-inkscape-font-specification:'Britannic Bold, ';font-family:'Britannic Bold';font-stretch:normal;writing-mode:lr-tb;direction:ltr;font-weight:normal;font-style:normal;font-variant:normal;white-space:pre;shape-inside:url(#rect2)" /><path style="fill:#000000;stroke-width:0.00499999;stroke-opacity:0.757396" d="M 1.1668538,2.0732583 1.0893391,2.24069" /><path style="fill:#784421;stroke-width:0.00499999;stroke-opacity:0.757396" d="m 1.1182779,2.3399087 -0.069246,0.2294433 0.027905,-0.00103 0.011369,-0.045475 0.038241,-0.125057 0.048576,0.1715657 0.064079,-0.00103 -0.062012,-0.2325439 z" /><path style="fill:#784421;stroke-width:0.00499999;stroke-opacity:0.757396" d="m 1.3063802,2.3337075 0.1684651,-0.00103 0.00413,0.01757 -0.1147216,0.1932699 h 0.1033528 v 0.020671 l -0.1746663,0.00103 v -0.023772 l 0.1105875,-0.1860351 -0.097152,-0.00207 z" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1513507" y="2.3378415" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3973306" y="2.5414469" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1182778" y="2.3368082" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1358479" y="2.3884847" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.337386" y="2.5362792" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3549559" y="2.4525633" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3704588" y="2.332674" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.4055989" y="2.3874509" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.42937" y="2.5404134" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.212329" y="2.5435138" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1844237" y="2.4742675" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1802896" y="2.4287922" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1472167" y="2.4949381" /><rect style="fill:#502d16;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.0841714" y="2.4401612" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.2588378" y="2.4339597" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3353189" y="2.5176754" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.2950113" y="2.5383461" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3311847" y="2.4804683" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3869953" y="2.4370601" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3725259" y="2.3998532" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.4138671" y="2.3564448" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.4469401" y="2.3357744" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.3415201" y="2.3326738" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.0583333" y="2.5311115" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1038085" y="2.4959717" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.175122" y="2.5445473" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1978596" y="2.5063069" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1658202" y="2.4019206" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1089761" y="2.3698812" /><rect style="fill:#a05a2c;stroke:none;stroke-width:0.069565" width="0.025" height="0.025" x="1.1585855" y="2.4484291" /></g></svg>`,
   buyMap: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#784421;stroke:none;stroke-width:1.02334" width="0.37930501" height="0.35656741" x="1.0759033" y="2.2768631" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.1109309" y="2.3030922" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.1109309" y="2.3680923" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.1109309" y="2.4330924" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.1759309" y="2.4330924" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.2409309" y="2.3680923" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.3059309" y="2.3680923" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.2409309" y="2.4330924" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.3709309" y="2.3680923" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.3709309" y="2.4330924" /><rect style="fill:#ffffff;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.3709309" y="2.4980924" /><rect style="fill:#ffcc00;stroke:#000000;stroke-width:0;stroke-opacity:0.757396" width="0.050000001" height="0.050000001" x="1.3709309" y="2.5630922" /></g></svg>`,
   hpHeart: `<svg viewBox="0 0 0.44235024 0.40100929" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:100%"><g transform="translate(-1.0459309,-2.2530923)"><rect style="fill:#d40000;stroke:none;stroke-width:0.679988" width="0.44235021" height="0.13500001" x="1.0459309" y="2.3540351" /><rect style="fill:#d40000;stroke:none;stroke-width:0.351535" width="0.38" height="0.041999999" x="1.0771059" y="2.4872143" /><rect style="fill:#d40000;stroke:none;stroke-width:0.301755" width="0.28" height="0.041999999" x="1.1271058" y="2.5272143" /><rect style="fill:#d40000;stroke:none;stroke-width:0.241943" width="0.18000001" height="0.041999999" x="1.1771058" y="2.5672143" /><rect style="fill:#d40000;stroke:none;stroke-width:0.157408" width="0.079999998" height="0.039999999" x="1.2271057" y="2.6072142" /><rect style="fill:#d40000;stroke:none;stroke-width:0.234973" width="0.17826812" height="0.039999999" x="1.0688375" y="2.3174434" /><rect style="fill:#d40000;stroke:none;stroke-width:0.205611" width="0.13000003" height="0.041999999" x="1.3109308" y="2.2774434" /><rect style="fill:#d40000;stroke:none;stroke-width:0.205611" width="0.12999991" height="0.041999999" x="1.0971057" y="2.2774434" /><rect style="fill:#d40000;stroke:none;stroke-width:0.23085" width="0.17206708" height="0.039999999" x="1.2909309" y="2.3174434" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.117106" y="2.4542143" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.1671059" y="2.5042143" /><rect style="fill:#aa0000;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.2171059" y="2.5292144" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3483332" y="2.3477509" /><rect style="fill:#ffffff;stroke:none;stroke-width:0.13913" width="0.050000001" height="0.050000001" x="1.3983332" y="2.3977509" /></g></svg>`,
@@ -8755,6 +8792,8 @@ function renderEncounter() {
     const tileBtn = document.getElementById('btn-buy-tile');
     const tileBuyable = state.tilePurchases < MAX_TILE_PURCHASES && state.gold >= MERCHANT_TILE_COST;
     document.getElementById('tile-count').textContent = `${state.tilePurchases}/${MAX_TILE_PURCHASES}`;
+    { const ti = document.getElementById('tile-ico'), k = state.gameMode === 'decode' ? 'buyLetterDec' : 'buyLetter';   // v89 tweak 3: Decode's blue-reveal buy icon
+      if (ti && ti.dataset.ui !== k) { ti.dataset.ui = k; ti.innerHTML = _UI_ICONS[k]; } }
     document.getElementById('tile-label').textContent = state.gameMode === 'decode' ? 'Letters Revealed' : 'Letter Tiles'; // DECODE SHELL TOUCH (Decode_08, Heather 2026-11-30)
     tileBtn.disabled = !tileBuyable;
     tileBtn.classList.toggle('glow', tileBuyable);
