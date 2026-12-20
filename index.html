@@ -71,6 +71,7 @@
             <span class="cbtn mute" aria-hidden="true" title="No sound">
               <svg viewBox="0 0 24 24"><path d="M3 9v6h3.5L12 19V5L6.5 9H3z" fill="currentColor"/><line x1="15.5" y1="9.5" x2="21" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="21" y1="9.5" x2="15.5" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             </span>
+            <span class="cap">0:10 Preview - muted</span>
           </div>
           <div class="vidwrap">
             <video src="assets/Decode_10_new.mp4" muted loop playsinline preload="metadata"></video>
@@ -88,6 +89,7 @@
             <span class="cbtn mute" aria-hidden="true" title="No sound">
               <svg viewBox="0 0 24 24"><path d="M3 9v6h3.5L12 19V5L6.5 9H3z" fill="currentColor"/><line x1="15.5" y1="9.5" x2="21" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="21" y1="9.5" x2="15.5" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             </span>
+            <span class="cap">0:10 Preview - muted</span>
           </div>
           <div class="vidwrap">
             <video src="assets/Swarm_10_new.mp4" muted loop playsinline preload="metadata"></video>
@@ -105,6 +107,7 @@
             <span class="cbtn mute" aria-hidden="true" title="No sound">
               <svg viewBox="0 0 24 24"><path d="M3 9v6h3.5L12 19V5L6.5 9H3z" fill="currentColor"/><line x1="15.5" y1="9.5" x2="21" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="21" y1="9.5" x2="15.5" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             </span>
+            <span class="cap">0:10 Preview - muted</span>
           </div>
           <div class="vidwrap">
             <video src="assets/Array_10_new.mp4" muted loop playsinline preload="metadata"></video>
@@ -114,6 +117,9 @@
             <p class="blip">One tileset, one word. Strategize and attack.</p>
           </div>
         </div>
+      </div>
+      <div class="loops-cta">
+        <a class="btn" href="/demo/">Play Free Demo</a>
       </div>
     </div>
   </section>
@@ -156,16 +162,31 @@
 
   <script src="assets/site.js"></script>
   <script>
-    /* loop band: paused on load (first frame shown), per-clip play/pause */
-    document.querySelectorAll('.loopcard').forEach(function(card){
-      var v=card.querySelector('video');
-      var btn=card.querySelector('.cbtn.play');
-      v.addEventListener('loadedmetadata',function(){ try{ v.currentTime=0.05; }catch(e){} },{once:true});
-      btn.addEventListener('click',function(){
-        if(v.paused){ v.play(); btn.textContent='⏸'; btn.setAttribute('aria-label',btn.getAttribute('aria-label').replace('Play','Pause')); }
-        else{ v.pause(); btn.textContent='▶'; btn.setAttribute('aria-label',btn.getAttribute('aria-label').replace('Pause','Play')); }
+    /* loop band: paused on load (first frame shown); only one plays at a time */
+    (function(){
+      var cards=[].slice.call(document.querySelectorAll('.loopcard'));
+      function reset(card){
+        var b=card.querySelector('.cbtn.play');
+        b.textContent='▶';
+        b.setAttribute('aria-label', b.getAttribute('aria-label').replace('Pause','Play'));
+      }
+      cards.forEach(function(card){
+        var v=card.querySelector('video');
+        var btn=card.querySelector('.cbtn.play');
+        v.addEventListener('loadedmetadata',function(){ try{ v.currentTime=0.05; }catch(e){} },{once:true});
+        v.addEventListener('pause',function(){ reset(card); });
+        btn.addEventListener('click',function(){
+          if(v.paused){
+            cards.forEach(function(o){ if(o!==card){ var ov=o.querySelector('video'); if(!ov.paused) ov.pause(); } });
+            v.play();
+            btn.textContent='⏸';
+            btn.setAttribute('aria-label', btn.getAttribute('aria-label').replace('Play','Pause'));
+          } else {
+            v.pause();
+          }
+        });
       });
-    });
+    })();
   </script>
 </body>
 </html>
