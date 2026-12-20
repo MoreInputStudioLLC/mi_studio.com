@@ -46,6 +46,67 @@
     </div>
   </section>
 
+  <!-- ===== Three ways to play (loop band) ===== -->
+  <section class="loops">
+    <div class="wrap">
+      <h2>Three ways to play</h2>
+      <p class="sub">Array, Swarm, and Decode are the modes - a quick look at each</p>
+
+      <div class="loopgrid">
+        <!-- Decode -->
+        <div class="loopcard">
+          <div class="ctlrow">
+            <button class="cbtn play" aria-label="Play Decode clip">▶</button>
+            <span class="cbtn mute" aria-hidden="true" title="No sound">
+              <svg viewBox="0 0 24 24"><path d="M3 9v6h3.5L12 19V5L6.5 9H3z" fill="currentColor"/><line x1="15.5" y1="9.5" x2="21" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="21" y1="9.5" x2="15.5" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </span>
+          </div>
+          <div class="vidwrap">
+            <video src="assets/Decode_10_new.mp4" muted loop playsinline preload="metadata"></video>
+          </div>
+          <div class="meta">
+            <p class="mode">Decode</p>
+            <p class="blip">A hidden word, five guesses. Crack it or else.</p>
+          </div>
+        </div>
+
+        <!-- Swarm -->
+        <div class="loopcard">
+          <div class="ctlrow">
+            <button class="cbtn play" aria-label="Play Swarm clip">▶</button>
+            <span class="cbtn mute" aria-hidden="true" title="No sound">
+              <svg viewBox="0 0 24 24"><path d="M3 9v6h3.5L12 19V5L6.5 9H3z" fill="currentColor"/><line x1="15.5" y1="9.5" x2="21" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="21" y1="9.5" x2="15.5" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </span>
+          </div>
+          <div class="vidwrap">
+            <video src="assets/Swarm_10_new.mp4" muted loop playsinline preload="metadata"></video>
+          </div>
+          <div class="meta">
+            <p class="mode">Swarm</p>
+            <p class="blip">One tileset, a flurry of words. Charge up and unleash.</p>
+          </div>
+        </div>
+
+        <!-- Array -->
+        <div class="loopcard">
+          <div class="ctlrow">
+            <button class="cbtn play" aria-label="Play Array clip">▶</button>
+            <span class="cbtn mute" aria-hidden="true" title="No sound">
+              <svg viewBox="0 0 24 24"><path d="M3 9v6h3.5L12 19V5L6.5 9H3z" fill="currentColor"/><line x1="15.5" y1="9.5" x2="21" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="21" y1="9.5" x2="15.5" y2="15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </span>
+          </div>
+          <div class="vidwrap">
+            <video src="assets/Array_10_new.mp4" muted loop playsinline preload="metadata"></video>
+          </div>
+          <div class="meta">
+            <p class="mode">Array</p>
+            <p class="blip">One tileset, one word. Strategize and attack.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ===== About (white) ===== -->
   <section class="section about">
     <div class="wrap">
@@ -83,5 +144,17 @@
   </footer>
 
   <script src="assets/site.js"></script>
+  <script>
+    /* loop band: paused on load (first frame shown), per-clip play/pause */
+    document.querySelectorAll('.loopcard').forEach(function(card){
+      var v=card.querySelector('video');
+      var btn=card.querySelector('.cbtn.play');
+      v.addEventListener('loadedmetadata',function(){ try{ v.currentTime=0.05; }catch(e){} },{once:true});
+      btn.addEventListener('click',function(){
+        if(v.paused){ v.play(); btn.textContent='⏸'; btn.setAttribute('aria-label',btn.getAttribute('aria-label').replace('Play','Pause')); }
+        else{ v.pause(); btn.textContent='▶'; btn.setAttribute('aria-label',btn.getAttribute('aria-label').replace('Pause','Play')); }
+      });
+    });
+  </script>
 </body>
 </html>

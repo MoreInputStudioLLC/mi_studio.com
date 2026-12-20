@@ -162,3 +162,36 @@ img{ max-width:100%; display:block; }
   .section{ padding:56px 20px; }
   .brand .wordmark{ font-size:.9rem; }
 }
+
+/* ============================================================
+   Home — "Three ways to play" loop band (added 2026-12-19)
+   Spotlight + band read as one continuous brown field.
+   ============================================================ */
+.spotlight{ background:var(--brown); border-bottom:0; padding-bottom:40px; }
+
+.loops{ background:var(--brown); padding:24px 22px 64px; color:#efe9dd; }
+.loops h2{ font-family:'Cinzel',serif; font-size:clamp(1.3rem,3vw,1.9rem); margin:0 0 6px; color:#f3ecdd; }
+.loops .sub{ font-family:'IM Fell English',serif; font-style:italic; color:#c9bfa8; margin:0 0 30px; font-size:1.05rem; }
+.loopgrid{ display:grid; grid-template-columns:repeat(3,1fr); gap:26px; }
+.loopcard{ background:#fff; border-radius:12px; padding:14px; box-shadow:0 12px 30px rgba(0,0,0,.28); }
+.ctlrow{ display:flex; gap:10px; margin:0 0 12px; }
+.cbtn{
+  width:40px; height:40px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  background:var(--brown); border:1px solid #3a3520;
+  color:#efe9dd; font-size:15px; line-height:1;
+}
+.cbtn.play{ cursor:pointer; transition:.15s; }
+.cbtn.play:hover{ background:var(--red); border-color:#7f271d; color:#fff; }
+.cbtn.mute{ cursor:default; color:#efe9dd; border-color:#3a3520; opacity:.7; }
+.cbtn.mute svg{ width:22px; height:22px; display:block; }
+/* center-crop each clip to the game screen (clips are 1920x1080;
+   the game runs full height, ~574-582px wide, centered on white) */
+.vidwrap{ overflow:hidden; aspect-ratio:570/1080; background:#fff; border-radius:8px; }
+.vidwrap video{ width:100%; height:100%; object-fit:cover; display:block; }
+.loopcard .meta{ padding:14px 2px 2px; }
+.loopcard .mode{ font-family:'Cinzel',serif; font-weight:700; font-size:1.05rem; color:var(--brown); margin:0 0 4px; letter-spacing:.03em; }
+.loopcard .blip{ margin:0; color:var(--brown); font-size:.9rem; line-height:1.45; }
+@media (max-width:860px){
+  .loopgrid{ grid-template-columns:1fr; max-width:380px; margin:0 auto; }
+}
