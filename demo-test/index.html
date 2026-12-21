@@ -5,18 +5,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Liches &amp; Letters</title>
-<meta name="description" content="Play the free 3-level demo of Liches &amp; Letters — a word game and dungeon crawl. Spell words to battle monsters across the Array, Swarm, and Decode modes.">
-<link rel="canonical" href="https://moreinputstudio.com/demo/">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="More Input Studio">
-<meta property="og:url" content="https://moreinputstudio.com/demo/">
-<meta property="og:title" content="Liches &amp; Letters — Free Demo">
-<meta property="og:description" content="A word game and dungeon crawl. Spell words to battle monsters across the Array, Swarm, and Decode modes. Play the free 3-level demo.">
-<meta property="og:image" content="https://moreinputstudio.com/assets/mi-mark-social.jpg">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Liches &amp; Letters — Free Demo">
-<meta name="twitter:description" content="A word game and dungeon crawl. Spell words to battle monsters across the Array, Swarm, and Decode modes. Play the free 3-level demo.">
-<meta name="twitter:image" content="https://moreinputstudio.com/assets/mi-mark-social.jpg">
 <link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Cinzel:wght@400;700&display=swap" rel="stylesheet">
 <style>
   :root {
@@ -297,6 +285,9 @@
     visibility: visible;
     pointer-events: auto;
   }
+  /* 20261219: nothing in the inactive pane may show itself, and nothing may hide late. A child's own
+     visibility:visible beats the pane's hidden, and a child's transition delays the inherited hide. */
+  .tab-pane:not(.active) * { visibility: hidden !important; transition: none !important; }
   /* Iris transition (20261117, NF1): a still copy of the encounter the iris closes over while the
      live pane underneath has already been reset. Opaque so the live idle text can't show through. */
   .tab-pane.iris-freeze { pointer-events: none !important; background: var(--stone2); position: relative; z-index: 1; } /* own layer: the live .idle-display (opacity 0.7 = its own paint layer) bled through a plain copy */
@@ -1078,7 +1069,7 @@
         <span class="stat-value" id="depth-display">1</span>
       </div>
       <div class="stat">
-        <span class="stat-label">Mode</span>
+        <span class="stat-label"><!-- 20261219: label removed (MODE is Array/Swarm/Decode, not difficulty); the space holds the diamonds in place and leaves room for a future label -->&nbsp;</span>
         <span class="stat-value" id="mode-display" style="font-size:0.9rem;text-align:center;width:100%;display:block;color:var(--gold);letter-spacing:0.08em">♦♦</span>
       </div>
     </div>
@@ -5298,6 +5289,7 @@ async function triggerHexehEasterEgg(enc, selectedIndices, btn) {
       renderWordBuilder();
       if (state.depth >= MAX_DEPTH) {
         await _deathLinger();   // v86: Hexeh's flash plays on the award track; endGame waits for it
+        renderAll();            // 20261219: clear the encounter window, like every other boss kill
         switchTab('map');
         await revealDungeon();
         await _awardsDone(); if (state.depth === 3) await _dropDemoBonusTile();   // v86: after the award track // DEMO: tease tile before the finale
@@ -5305,6 +5297,7 @@ async function triggerHexehEasterEgg(enc, selectedIndices, btn) {
         await endGame(true, false, bossName);
       } else {
         await _deathLinger();   // v86: Hexeh's flash plays on the award track over the map
+        renderAll();            // 20261219: clear the encounter window, like every other boss kill
         switchTab('map');
         await revealDungeon();
         await _awardsDone();
@@ -8831,7 +8824,7 @@ function renderEncounter() {
     const incCnt = document.getElementById(cntId);
     const held   = (state.incantations || 0) > 0;
     if (incBtn) {
-      incBtn.style.visibility = held ? 'visible' : 'hidden';
+      incBtn.style.visibility = held ? '' : 'hidden'; // '' = follow the pane; 'visible' showed it over the map (20261219)
       // MELD: Swarm floats the cw2 box to the column bottom and tucks this button 5px under it; ARRAY has
       // no cw2 box, so the button itself takes the floor (margin-top:auto) — its original Array position.
       incBtn.style.marginTop = (_isSwarm() || _isDecode()) ? '5px' : 'auto'; // DECODE: has the word-list box too
